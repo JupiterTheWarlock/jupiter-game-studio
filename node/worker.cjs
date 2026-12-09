@@ -27,7 +27,7 @@ function sendJson(res, status, data) {
     'Content-Length': String(body.length),
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self' cindy-mcp-app:",
+    'Content-Security-Policy': "default-src 'none'",
   });
   res.end(body);
 }
@@ -42,7 +42,7 @@ function sendStatic(res, filePath) {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy':
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' http://127.0.0.1:60189; frame-ancestors 'self' cindy-mcp-app:; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' http://127.0.0.1:60189; object-src 'none'; base-uri 'none'; form-action 'none'",
   });
   res.end(body);
 }

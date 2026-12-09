@@ -123,7 +123,6 @@ class ProjectWorkbenchManager {
     if (!target) {
       res.writeHead(503, {
         'Content-Type': 'text/html; charset=utf-8',
-        'Content-Security-Policy': `frame-ancestors 'self' ${MAIN_ORIGIN} cindy-mcp-app:`,
       });
       res.end('<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:24px;color:#888">No embedded project workbench is active.</body>');
       return;
@@ -155,17 +154,12 @@ class ProjectWorkbenchManager {
         delete outHeaders['x-frame-options'];
         const cspKey = Object.keys(outHeaders).find((k) => k.toLowerCase() === 'content-security-policy');
         if (cspKey && typeof outHeaders[cspKey] === 'string') {
-          const val = outHeaders[cspKey];
-          if (/frame-ancestors\s+[^;]+/i.test(val)) {
-            outHeaders[cspKey] = val.replace(
-              /frame-ancestors\s+[^;]+/i,
-              `frame-ancestors 'self' ${MAIN_ORIGIN} cindy-mcp-app:`,
-            );
-          } else {
-            outHeaders[cspKey] = `${val}; frame-ancestors 'self' ${MAIN_ORIGIN} cindy-mcp-app:`;
-          }
-        } else {
-          outHeaders['content-security-policy'] = `frame-ancestors 'self' ${MAIN_ORIGIN} cindy-mcp-app:`;
+          const cleaned = outHeaders[cspKey]
+            .replace(/;?\s*frame-ancestors\s+[^;]+/gi, '')
+            .replace(/^;\s*/, '')
+            .trim();
+          if (cleaned) outHeaders[cspKey] = cleaned;
+          else delete outHeaders[cspKey];
         }
         if (typeof outHeaders.location === 'string' && outHeaders.location.startsWith(upstreamOrigin)) {
           outHeaders.location = proxyOrigin + outHeaders.location.slice(upstreamOrigin.length);
@@ -179,7 +173,6 @@ class ProjectWorkbenchManager {
       if (!res.headersSent) {
         res.writeHead(502, {
           'Content-Type': 'text/plain; charset=utf-8',
-          'Content-Security-Policy': `frame-ancestors 'self' ${MAIN_ORIGIN} cindy-mcp-app:`,
         });
       }
       res.end(`Project workbench upstream error: ${err.message}`);

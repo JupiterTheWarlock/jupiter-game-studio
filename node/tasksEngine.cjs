@@ -4,12 +4,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const STATUS_ORDER = ['todo', 'in_progress', 'review', 'blocked', 'done'];
-const MEDIA_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.mp4', '.webm', '.mp3', '.wav', '.ogg']);
-const CHECKBOX_RE = /^(\s*[-*]\s+)\[([ xX])\]\s+(.*)$/;
-const LINK_RE = /!?\[[^\]]*\]\(([^)\s]+(?:\s+"[^"]*")?)\)/g;
+const STATUS_LABELS = {
+  doing: '进行中',
+  pending: '待处理',
+  review: '待确认',
+  verify: '待验证',
+  blocked: '阻塞',
+  done: '已完成',
+  cancelled: '已取消',
+  superseded: '已替代',
+};
 
-function sha256Text(buf) {
+const OPEN_STATUSES = new Set(['doing', 'pending', 'review', 'verify', 'blocked']);
+const PRIORITIES = ['P0', 'P1', 'P2', 'P3'];
+
+function sha256Buf(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
@@ -31,46 +40,6 @@ function encodeBuffer(text, meta) {
   return meta?.hasBom ? Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), payload]) : payload;
 }
 
-function parseFrontmatter(text) {
-  const match = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
-  if (!match) {
-    return { frontmatter: {}, body: text, rawFrontmatter: null };
-  }
-  const fm = {};
-  const lines = match[1].split('\n');
-  let currentListKey = null;
-  for (const line of lines) {
-    if (!line.trim() || line.trim().startsWith('#')) continue;
-    const listItem = line.match(/^\s+-\s+(.*)$/);
-    if (listItem && currentListKey) {
-      if (!Array.isArray(fm[currentListKey])) fm[currentListKey] = [];
-      fm[currentListKey].push(stripQuotes(listItem[1].trim()));
-      continue;
-    }
-    const kv = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
-    if (kv) {
-      const key = kv[1];
-      const val = kv[2].trim();
-      if (val === '') {
-        currentListKey = key;
-        fm[key] = [];
-      } else {
-        currentListKey = null;
-        if (val.startsWith('[') && val.endsWith(']')) {
-          fm[key] = val
-            .slice(1, -1)
-            .split(',')
-            .map((s) => stripQuotes(s.trim()))
-            .filter(Boolean);
-        } else {
-          fm[key] = stripQuotes(val);
-        }
-      }
-    }
-  }
-  return { frontmatter: fm, body: match[2], rawFrontmatter: match[1] };
-}
-
 function stripQuotes(s) {
   if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
     return s.slice(1, -1);
@@ -78,103 +47,34 @@ function stripQuotes(s) {
   return s;
 }
 
-function updateFrontmatterField(text, key, value) {
-  const match = text.match(/^---\n([\s\S]*?)\n---(\n?[\s\S]*)$/);
-  const serialized = `${key}: ${value}`;
-  if (!match) {
-    return `---\n${serialized}\n---\n\n${text}`;
+function parseFrontmatter(text) {
+  const match = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!match) return { frontmatter: {}, body: text };
+  const fm = {};
+  for (const line of match[1].split('\n')) {
+    const kv = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (kv) fm[kv[1]] = stripQuotes(kv[2].trim());
   }
-  const lines = match[1].split('\n');
-  const re = new RegExp(`^${key}\\s*:`);
-  let replaced = false;
-  const next = lines.map((line) => {
-    if (!replaced && re.test(line)) {
-      replaced = true;
-      return serialized;
-    }
-    return line;
-  });
-  if (!replaced) next.push(serialized);
-  return `---\n${next.join('\n')}\n---${match[2]}`;
+  return { frontmatter: fm, body: match[2].replace(/^\n+/, '') };
 }
 
-function extractChecklist(text) {
-  const lines = text.split('\n');
-  const items = [];
-  let inCode = false;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^\s*```/.test(line)) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
-    const m = line.match(CHECKBOX_RE);
-    if (m) {
-      items.push({
-        line: i,
-        checked: m[2].toLowerCase() === 'x',
-        text: m[3].trim(),
-      });
-    }
-  }
-  return items;
+function normalizeStatus(raw, folder) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(STATUS_LABELS, s)) return s;
+  if (s === 'in_progress' || s === 'active' || s === 'wip') return 'doing';
+  if (s === 'todo') return 'pending';
+  return folder === 'done' ? 'done' : 'pending';
 }
 
-function extractLinks(root, taskFilePath, text) {
-  const dir = path.dirname(taskFilePath);
-  const refs = [];
-  const seen = new Set();
-  for (const match of text.matchAll(LINK_RE)) {
-    let rawTarget = match[1].trim();
-    const spaceIdx = rawTarget.indexOf(' "');
-    if (spaceIdx > 0) rawTarget = rawTarget.slice(0, spaceIdx);
-    rawTarget = rawTarget.replace(/^<|>$/g, '');
-    if (!rawTarget || rawTarget.startsWith('#') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawTarget)) {
-      continue;
-    }
-    const cleanPath = decodeURIComponent(rawTarget.split('#')[0].split('?')[0]);
-    if (!cleanPath) continue;
-    const resolved = path.resolve(dir, cleanPath);
-    const rel = path.relative(root, resolved);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
-    const posix = rel.split(path.sep).join('/');
-    if (seen.has(posix)) continue;
-    seen.add(posix);
-    const exists = fs.existsSync(resolved) && fs.statSync(resolved).isFile();
-    const ext = path.extname(resolved).toLowerCase();
-    refs.push({
-      path: posix,
-      name: path.basename(resolved),
-      exists,
-      isMedia: MEDIA_EXTS.has(ext),
-      ext,
-    });
-  }
-  return refs;
-}
-
-function extractTitle(frontmatter, body, fileName) {
-  if (typeof frontmatter.title === 'string' && frontmatter.title.trim()) {
-    return frontmatter.title.trim();
-  }
-  const heading = body.match(/^#\s+(.+)$/m);
-  if (heading) return heading[1].trim();
-  return fileName.replace(/\.md$/i, '');
-}
-
-function normalizeStatus(raw, bucket) {
-  if (bucket === 'done') return 'done';
-  const s = String(raw || 'todo').trim().toLowerCase();
-  if (STATUS_ORDER.includes(s)) return s;
-  if (s === 'doing' || s === 'active' || s === 'wip') return 'in_progress';
-  return 'todo';
+function normalizePriority(raw) {
+  const p = String(raw || '').trim().toUpperCase();
+  return PRIORITIES.includes(p) ? p : 'P2';
 }
 
 function collectTaskFiles(root) {
   const result = [];
-  for (const bucket of ['todo', 'done']) {
-    const dir = path.join(root, 'tasks.md', bucket);
+  for (const folder of ['todo', 'done']) {
+    const dir = path.join(root, 'tasks.md', folder);
     if (!fs.existsSync(dir)) continue;
     let entries;
     try {
@@ -185,8 +85,12 @@ function collectTaskFiles(root) {
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md')) continue;
       if (entry.name.toLowerCase() === 'readme.md') continue;
-      const fullPath = path.join(dir, entry.name);
-      result.push({ bucket, fullPath, relPath: `tasks.md/${bucket}/${entry.name}`, fileName: entry.name });
+      result.push({
+        folder,
+        fullPath: path.join(dir, entry.name),
+        relPath: `tasks.md/${folder}/${entry.name}`,
+        fileName: entry.name,
+      });
     }
   }
   return result;
@@ -200,40 +104,34 @@ function computeStamp(root) {
       const st = fs.statSync(f.fullPath);
       h.update(`${f.relPath}:${st.size}:${st.mtimeMs}\n`);
     } catch {
-      // skip vanished file
+      // skip
     }
   }
   return h.digest('hex');
 }
 
-function parseTaskFile(root, entry) {
-  const buf = fs.readFileSync(entry.fullPath);
-  const stat = fs.statSync(entry.fullPath);
-  const { text } = decodeBuffer(buf);
+function parseTaskEntry(entry) {
+  const raw = fs.readFileSync(entry.fullPath);
+  const st = fs.statSync(entry.fullPath);
+  const { text } = decodeBuffer(raw);
   const { frontmatter, body } = parseFrontmatter(text);
-  const checklist = extractChecklist(text);
-  const doneCount = checklist.filter((c) => c.checked).length;
-  const links = extractLinks(root, entry.fullPath, text);
   const idMatch = entry.fileName.match(/^(T-\d+)/i);
   const id = String(frontmatter.id || (idMatch ? idMatch[1].toUpperCase() : entry.fileName.replace(/\.md$/i, '')));
-  const status = normalizeStatus(frontmatter.status, entry.bucket);
+  const heading = body.match(/^#\s+(.+)$/m);
+  const title = String(frontmatter.title || (heading ? heading[1].replace(/^T-\d+\s+/, '').trim() : entry.fileName.replace(/\.md$/i, '')));
+  const today = new Date(st.mtimeMs).toISOString().slice(0, 10);
   return {
     id,
-    title: extractTitle(frontmatter, body, entry.fileName),
-    status,
-    bucket: entry.bucket,
-    priority: String(frontmatter.priority || ''),
-    owner: String(frontmatter.owner || frontmatter.assignee || ''),
-    area: String(frontmatter.area || frontmatter.game || frontmatter.category || ''),
-    updated: String(frontmatter.updated || new Date(stat.mtimeMs).toISOString().slice(0, 10)),
+    title,
+    status: normalizeStatus(frontmatter.status, entry.folder),
+    priority: normalizePriority(frontmatter.priority),
+    folder: entry.folder,
+    created: String(frontmatter.created || today),
+    updated: String(frontmatter.updated || today),
     path: entry.relPath,
-    digest: sha256Text(buf),
-    checklistTotal: checklist.length,
-    checklistDone: doneCount,
-    checklist,
-    links,
-    frontmatter,
-    content: text,
+    fullPath: entry.fullPath,
+    body,
+    version: sha256Buf(raw),
   };
 }
 
@@ -242,118 +140,138 @@ function listTasks(root) {
   const tasks = [];
   for (const entry of files) {
     try {
-      tasks.push(parseTaskFile(root, entry));
+      tasks.push(parseTaskEntry(entry));
     } catch {
-      // Skip unreadable file
+      // skip unreadable
     }
   }
-  tasks.sort((a, b) => {
-    const bucketDiff = (a.bucket === 'done' ? 1 : 0) - (b.bucket === 'done' ? 1 : 0);
-    if (bucketDiff !== 0) return bucketDiff;
-    return String(b.updated).localeCompare(String(a.updated)) || a.id.localeCompare(b.id);
-  });
-  const todoCount = tasks.filter((t) => t.bucket === 'todo').length;
   return {
-    exists: fs.existsSync(path.join(root, 'tasks.md')),
-    stamp: computeStamp(root),
-    todoCount,
-    totalCount: tasks.length,
+    service: 'jupiter-game-studio',
+    project: path.basename(root),
+    root,
     tasks,
+    errors: [],
+    statuses: STATUS_LABELS,
+    priorities: PRIORITIES,
+    stamp: computeStamp(root),
   };
 }
 
-function resolveTaskPath(root, relPath) {
-  if (typeof relPath !== 'string' || !/^tasks\.md\/(todo|done)\/[^/\\]+\.md$/i.test(relPath)) {
-    throw new Error('Invalid task file path.');
+function countOpenTasks(root) {
+  const dir = path.join(root, 'tasks.md', 'todo');
+  if (!fs.existsSync(dir)) return 0;
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.md') && e.name.toLowerCase() !== 'readme.md')
+      .length;
+  } catch {
+    return 0;
   }
-  const abs = path.resolve(root, relPath);
-  const rel = path.relative(root, abs);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new Error('Task path escapes project root.');
-  }
-  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
-    throw new Error('Task file not found.');
-  }
-  return abs;
 }
 
-function todayDate() {
-  return new Date().toISOString().slice(0, 10);
-}
+function saveTask(root, data) {
+  const files = collectTaskFiles(root);
+  const parsed = files.map(parseTaskEntry);
+  const byId = new Map(parsed.map((t) => [t.id, t]));
 
-function saveTask(root, payload) {
-  const { path: relPath, digest, content, status, toggleLine } = payload || {};
-  const absPath = resolveTaskPath(root, relPath);
-  const originalBuf = fs.readFileSync(absPath);
-  const currentDigest = sha256Text(originalBuf);
-  if (digest && digest !== currentDigest) {
-    const err = new Error('Task file changed externally. Reload and retry.');
+  const requestedId = typeof data?.id === 'string' && data.id.trim() ? data.id.trim() : null;
+  const old = requestedId ? byId.get(requestedId) : null;
+  if (requestedId && !old) {
+    const err = new Error('此任务已移动、删除或格式发生变化，请刷新后重试。');
+    err.status = 409;
+    throw err;
+  }
+  if (old && data.version && data.version !== old.version) {
+    const err = new Error('任务已被其他会话修改，请刷新后合并。');
     err.status = 409;
     throw err;
   }
 
-  const decoded = decodeBuffer(originalBuf);
-  let nextText = typeof content === 'string' ? content.replace(/\r\n/g, '\n') : decoded.text;
+  const title = String(data?.title || '').trim();
+  const status = String(data?.status || 'pending').trim();
+  const priority = normalizePriority(data?.priority || 'P2');
+  let body = String(data?.body || '').replace(/\r\n/g, '\n').trim() + '\n';
 
-  if (Number.isInteger(toggleLine)) {
-    const lines = nextText.split('\n');
-    if (toggleLine < 0 || toggleLine >= lines.length || !CHECKBOX_RE.test(lines[toggleLine])) {
-      throw new Error('Checklist line is out of date.');
-    }
-    lines[toggleLine] = lines[toggleLine].replace(CHECKBOX_RE, (_, prefix, mark, rest) => {
-      const nextMark = mark.toLowerCase() === 'x' ? ' ' : 'x';
-      return `${prefix}[${nextMark}] ${rest}`;
-    });
-    nextText = lines.join('\n');
+  if (!title || title.length > 200 || /[\r\n]/.test(title)) {
+    throw new Error('请填写不超过 200 字的单行标题。');
+  }
+  if (!Object.prototype.hasOwnProperty.call(STATUS_LABELS, status)) {
+    throw new Error('请选择有效的任务状态。');
   }
 
-  let targetRel = relPath;
-  let targetAbs = absPath;
-
-  if (typeof status === 'string' && STATUS_ORDER.includes(status)) {
-    nextText = updateFrontmatterField(nextText, 'status', status);
-    nextText = updateFrontmatterField(nextText, 'updated', todayDate());
-    const desiredBucket = status === 'done' ? 'done' : 'todo';
-    const currentBucket = relPath.startsWith('tasks.md/done/') ? 'done' : 'todo';
-    if (desiredBucket !== currentBucket) {
-      const destDir = path.join(root, 'tasks.md', desiredBucket);
-      fs.mkdirSync(destDir, { recursive: true });
-      const fileName = path.basename(absPath);
-      targetRel = `tasks.md/${desiredBucket}/${fileName}`;
-      targetAbs = path.join(destDir, fileName);
-      if (fs.existsSync(targetAbs)) {
-        throw new Error(`Destination already exists: ${targetRel}`);
-      }
+  let taskId = old ? old.id : null;
+  if (!taskId) {
+    let maxNum = 0;
+    for (const f of files) {
+      const m = f.fileName.match(/^T-(\d+)-/i);
+      if (m) maxNum = Math.max(maxNum, Number(m[1]));
     }
-  } else if (nextText !== decoded.text) {
-    nextText = updateFrontmatterField(nextText, 'updated', todayDate());
+    taskId = `T-${String(maxNum + 1).padStart(3, '0')}`;
   }
 
-  const encoded = encodeBuffer(nextText, decoded);
-  if (targetAbs !== absPath) {
-    fs.writeFileSync(targetAbs, encoded);
-    fs.unlinkSync(absPath);
+  const folder = OPEN_STATUSES.has(status) ? 'todo' : 'done';
+  const targetDir = path.join(root, 'tasks.md', folder);
+  fs.mkdirSync(targetDir, { recursive: true });
+  const fileName = old ? path.basename(old.fullPath) : `${taskId}-task.md`;
+  const targetAbs = path.join(targetDir, fileName);
+  const targetRel = `tasks.md/${folder}/${fileName}`;
+
+  if ((!old || targetAbs !== old.fullPath) && fs.existsSync(targetAbs)) {
+    const err = new Error('目标任务文件已存在，请刷新后重试。');
+    err.status = 409;
+    throw err;
+  }
+
+  const heading = `# ${taskId} ${title}`;
+  if (/^# [^\n]+/.test(body)) {
+    body = body.replace(/^# [^\n]+/, heading);
   } else {
-    const tmp = absPath + '.tmp.' + process.pid;
-    fs.writeFileSync(tmp, encoded);
-    fs.renameSync(tmp, absPath);
+    body = `${heading}\n\n${body}`;
   }
 
-  const bucket = targetRel.startsWith('tasks.md/done/') ? 'done' : 'todo';
+  const today = new Date().toISOString().slice(0, 10);
+  const header = {
+    id: taskId,
+    title,
+    status,
+    priority,
+    created: old ? old.created : today,
+    updated: today,
+  };
+  const fullText =
+    '---\n' +
+    Object.entries(header)
+      .map(([k, v]) => `${k}: ${JSON.stringify(v)}`)
+      .join('\n') +
+    '\n---\n\n' +
+    body;
+
+  const priorMeta = old ? decodeBuffer(fs.readFileSync(old.fullPath)) : { hasBom: false, usesCrlf: false };
+  const encoded = encodeBuffer(fullText, priorMeta);
+
+  if (old && targetAbs !== old.fullPath) {
+    fs.writeFileSync(targetAbs, encoded);
+    fs.unlinkSync(old.fullPath);
+  } else {
+    const tmp = targetAbs + '.tmp.' + process.pid;
+    fs.writeFileSync(tmp, encoded);
+    fs.renameSync(tmp, targetAbs);
+  }
+
   return {
-    task: parseTaskFile(root, {
-      bucket,
-      fullPath: targetAbs,
-      relPath: targetRel,
-      fileName: path.basename(targetAbs),
-    }),
-    stamp: computeStamp(root),
+    ok: true,
+    id: taskId,
+    path: targetRel,
+    listing: listTasks(root),
   };
 }
 
 module.exports = {
-  STATUS_ORDER,
+  STATUS_LABELS,
+  PRIORITIES,
   listTasks,
+  countOpenTasks,
   computeStamp,
   saveTask,
 };

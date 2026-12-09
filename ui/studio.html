@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -13,9 +13,9 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: var(--color-background-primary, #111318);
-      color: var(--color-text-primary, #e6eaf2);
-      font: 13px/1.5 var(--font-sans, system-ui, -apple-system, sans-serif);
+      background: var(--color-background-primary, #0f1012);
+      color: var(--color-text-primary, #ececee);
+      font: 13px/1.5 var(--font-sans, "Inter", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif);
     }
     #shell {
       width: 100%;
@@ -36,7 +36,7 @@
     #status-view[hidden] { display: none; }
     #status-text {
       margin: 0;
-      color: var(--color-text-secondary, #94a0b8);
+      color: var(--color-text-secondary, #a0a2a8);
       max-width: 340px;
       overflow-wrap: anywhere;
     }
@@ -44,8 +44,8 @@
       height: 32px;
       padding: 0 14px;
       border-radius: 7px;
-      border: 1px solid var(--color-border-primary, #2a303c);
-      background: var(--color-background-secondary, #1e222b);
+      border: 1px solid var(--color-border-primary, #2f3238);
+      background: var(--color-background-secondary, #18191c);
       color: inherit;
       font: inherit;
       cursor: pointer;
@@ -57,7 +57,7 @@
       height: 100%;
       border: 0;
       display: block;
-      background: var(--color-background-primary, #111318);
+      background: var(--color-background-primary, #0f1012);
     }
     #studio-frame[hidden] { display: none; }
   </style>
@@ -65,18 +65,18 @@
 <body>
   <div id="shell">
     <div id="status-view">
-      <p id="status-text" role="status">Starting Jupiter Game Studio…</p>
-      <button id="retry-btn" type="button" hidden>Retry</button>
+      <p id="status-text" role="status">正在连接工作台…</p>
+      <button id="retry-btn" type="button" hidden>重试</button>
     </div>
     <iframe id="studio-frame" title="Jupiter Game Studio" hidden></iframe>
   </div>
   <script type="module">
     import { App } from '@modelcontextprotocol/ext-apps';
 
-    const STUDIO_ORIGIN = 'http://127.0.0.1:60188';
+    const ALLOWED_ORIGINS = new Set(['http://127.0.0.1:60188', 'http://127.0.0.1:60189']);
     const TOOL_TIMEOUT = 30 * 60 * 1000;
 
-    const app = new App({ name: 'Jupiter Game Studio', version: '1.0.0' }, {}, { autoResize: false });
+    const app = new App({ name: 'Jupiter Game Studio', version: '2.0.0' }, {}, { autoResize: false });
     const statusView = document.querySelector('#status-view');
     const statusText = document.querySelector('#status-text');
     const retryBtn = document.querySelector('#retry-btn');
@@ -85,9 +85,10 @@
     const lifetime = new AbortController();
     let pingTimer = null;
     let disposed = false;
+    let activeFrameOrigin = 'http://127.0.0.1:60188';
 
     function hostLocale(ctx) {
-      const raw = String(ctx?.locale || ctx?.cindy?.locale || 'en').toLowerCase();
+      const raw = String(ctx?.locale || ctx?.cindy?.locale || 'zh-CN').toLowerCase();
       return raw.startsWith('zh') ? 'zh-CN' : 'en';
     }
 
@@ -104,7 +105,7 @@
         document.documentElement.style.setProperty(key, value);
       }
       if (!frame.hidden && frame.contentWindow) {
-        frame.contentWindow.postMessage({ type: 'studio:host-context', theme, lang }, STUDIO_ORIGIN);
+        frame.contentWindow.postMessage({ type: 'studio:host-context', theme, lang }, activeFrameOrigin);
       }
     }
 
@@ -124,21 +125,21 @@
       );
     }
 
-    async function startStudio() {
+    async function openActiveWorkbench() {
       if (disposed) return;
-      setLoading('正在启动本地工作台服务…', 'Starting local studio server…', false);
+      setLoading('正在启动本地工作台…', 'Starting local workbench…', false);
       try {
         const res = await callTool('studio_status', {});
         if (disposed) return;
         if (res.isError) {
-          const msg = res.content?.find((c) => c.type === 'text')?.text || 'Failed to start studio server.';
+          const msg = res.content?.find((c) => c.type === 'text')?.text || 'Failed to start studio.';
           throw new Error(msg);
         }
         const ctx = app.getHostContext() ?? {};
-        const url = new URL(res.structuredContent?.url || `${STUDIO_ORIGIN}/`);
-        url.searchParams.set('embed', '1');
+        const url = new URL(res.structuredContent?.url || 'http://127.0.0.1:60188/');
         url.searchParams.set('theme', hostTheme(ctx));
-        url.searchParams.set('lang', hostLocale(ctx));
+        url.searchParams.set('_t', String(Date.now()));
+        activeFrameOrigin = url.origin;
 
         frame.src = url.toString();
         statusView.hidden = true;
@@ -159,16 +160,21 @@
     }
 
     window.addEventListener('message', async (event) => {
-      if (disposed || event.origin !== STUDIO_ORIGIN || event.source !== frame.contentWindow) return;
+      if (disposed || !ALLOWED_ORIGINS.has(event.origin) || event.source !== frame.contentWindow) return;
       const msg = event.data;
       if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'studio:reload-active') {
+        void openActiveWorkbench();
+        return;
+      }
 
       if (msg.type === 'studio:open-link' && typeof msg.url === 'string') {
         if (/^https?:\/\//i.test(msg.url)) {
           try {
             await app.openLink({ url: msg.url });
           } catch {
-            // Ignore host openLink rejection
+            // ignore
           }
         }
         return;
@@ -177,7 +183,7 @@
       if (msg.type === 'studio:pick-folder' && typeof msg.reqId === 'string') {
         try {
           const res = await callTool('studio_pick_folder', {
-            title: typeof msg.title === 'string' ? msg.title.slice(0, 80) : 'Select project folder',
+            title: typeof msg.title === 'string' ? msg.title.slice(0, 80) : '选择项目文件夹',
           });
           const payload = res.structuredContent || {};
           frame.contentWindow?.postMessage(
@@ -189,7 +195,7 @@
               name: payload.name || '',
               error: payload.error || '',
             },
-            STUDIO_ORIGIN,
+            event.origin,
           );
         } catch (err) {
           frame.contentWindow?.postMessage(
@@ -199,13 +205,13 @@
               ok: false,
               error: err?.message || 'Cancelled',
             },
-            STUDIO_ORIGIN,
+            event.origin,
           );
         }
       }
     });
 
-    retryBtn.onclick = () => void startStudio();
+    retryBtn.onclick = () => void openActiveWorkbench();
 
     app.onhostcontextchanged = () => applyHostContext(app.getHostContext() ?? {});
     app.onteardown = async () => {
@@ -221,7 +227,7 @@
     try {
       await app.connect();
       applyHostContext(app.getHostContext() ?? {});
-      await startStudio();
+      await openActiveWorkbench();
     } catch {
       setLoading('无法连接 Cindy 宿主，请检查版本。', 'Unable to connect to Cindy host.', true);
     }

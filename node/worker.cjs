@@ -42,7 +42,7 @@ function sendStatic(res, filePath) {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy':
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' http://127.0.0.1:60189; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'",
   });
   res.end(body);
 }
@@ -76,27 +76,72 @@ function readJsonBody(req) {
   });
 }
 
-function requireToken(req) {
-  if (req.headers['x-studio-token'] !== TOKEN) {
-    const err = new Error('Invalid studio token.');
+function requireTaskToken(req) {
+  const tok = req.headers['x-task-token'] || req.headers['x-studio-token'];
+  if (tok !== TOKEN) {
+    const err = new Error('请求来源无效。');
     err.status = 403;
     throw err;
   }
 }
 
-function requireProject(projectId) {
+function requireActiveProject(projectId) {
   const project = registry.getProject(projectId);
   if (!project) {
-    const err = new Error('No project selected or project not found.');
+    const err = new Error('当前没有选中的项目。');
     err.status = 404;
     throw err;
   }
   if (!project.capabilities.exists) {
-    const err = new Error(`Project directory does not exist: ${project.root}`);
+    const err = new Error(`项目目录不存在：${project.root}`);
     err.status = 404;
     throw err;
   }
   return project;
+}
+
+function formatSsotForV2Shell(raw) {
+  const slots = (raw.slots || []).map((s) => ({
+    id: s.id,
+    title: s.title,
+    group: s.domain || '正式资产',
+    ok: s.ok,
+    status: s.ok ? '完好' : s.status,
+    active_path: s.path,
+    kind: s.kind,
+    exists: s.status !== 'missing' && s.status !== 'invalid_path',
+    preview_image: s.isImage ? s.path : null,
+    variant_count: 0,
+  }));
+  return {
+    state: !raw.exists ? 'missing' : raw.ok ? 'ok' : 'missing',
+    registry: {
+      exists: raw.exists,
+      ok: raw.ok,
+      total: raw.total,
+      ok_count: raw.okCount,
+      errors: raw.errors,
+      slots,
+    },
+  };
+}
+
+async function resolveActiveEntryUrl() {
+  await ensureHttpServer();
+  await wbManager.ensureProxyServer().catch(() => {});
+  const state = registry.listProjects();
+  const active = state.projects.find((p) => p.id === state.activeProjectId) || null;
+  if (active && active.capabilities.workbenchConfig) {
+    try {
+      const wb = await wbManager.ensureStarted(active);
+      if (wb.running && wb.proxyUrl) {
+        return { url: wb.proxyUrl, mode: 'embedded-workbench', workbench: wb, state };
+      }
+    } catch (err) {
+      process.stderr.write(`[jupiter-game-studio] Embedded workbench fallback: ${err.message}\n`);
+    }
+  }
+  return { url: ORIGIN + '/', mode: 'unified-v2', workbench: null, state };
 }
 
 async function handleHttp(req, res) {
@@ -109,161 +154,150 @@ async function handleHttp(req, res) {
     const pathname = url.pathname;
     const query = Object.fromEntries(url.searchParams.entries());
 
-    // Health & Bootstrap
-    if (req.method === 'GET' && pathname === '/api/health') {
-      return sendJson(res, 200, {
-        ok: true,
-        service: 'jupiter-game-studio',
-        origin: ORIGIN,
-        port: PORT,
-      });
+    // Shared switcher script
+    if (pathname === '/__studio/switcher.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return sendStatic(res, path.join(WEB_DIR, 'switcher.js'));
     }
 
-    if (req.method === 'GET' && pathname === '/api/bootstrap') {
-      const state = registry.listProjects();
-      const active = state.projects.find((p) => p.id === state.activeProjectId) || null;
-      return sendJson(res, 200, {
-        service: 'jupiter-game-studio',
-        origin: ORIGIN,
-        token: TOKEN,
-        activeProjectId: state.activeProjectId,
-        configPath: state.configPath,
-        projects: state.projects,
-        workbench: active ? wbManager.getStatus(active) : { available: false, running: false },
-      });
-    }
-
-    // Project registry APIs
-    if (pathname === '/api/projects' && req.method === 'GET') {
+    // Multi-project registry APIs (shared by both 60188 and 60189 via /__studio/api/*)
+    if (pathname === '/__studio/api/projects' && req.method === 'GET') {
       return sendJson(res, 200, registry.listProjects());
     }
-
-    if (pathname === '/api/projects/probe' && req.method === 'POST') {
-      requireToken(req);
+    if (pathname === '/__studio/api/projects/probe' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const root = registry.normalizeRoot(body.root);
-      const capabilities = registry.detectProjectCapabilities(root);
       return sendJson(res, 200, {
         root,
         defaultName: path.basename(root),
-        capabilities,
+        capabilities: registry.detectProjectCapabilities(root),
       });
     }
-
-    if (pathname === '/api/projects' && req.method === 'POST') {
-      requireToken(req);
+    if (pathname === '/__studio/api/projects' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      const result = registry.registerProject({
-        name: body.name,
-        root: body.root,
-        inspectFolders: body.inspectFolders,
-        activate: body.activate !== false,
-      });
-      return sendJson(res, 200, result);
+      return sendJson(
+        res,
+        200,
+        registry.registerProject({
+          name: body.name,
+          root: body.root,
+          inspectFolders: body.inspectFolders,
+          activate: body.activate !== false,
+        }),
+      );
     }
-
-    if (pathname === '/api/projects/active' && req.method === 'POST') {
-      requireToken(req);
+    if (pathname === '/__studio/api/projects/active' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      const state = registry.setActiveProject(body.id);
-      const active = state.projects.find((p) => p.id === state.activeProjectId) || null;
-      return sendJson(res, 200, {
-        ...state,
-        workbench: active ? wbManager.getStatus(active) : { available: false, running: false },
-      });
+      return sendJson(res, 200, registry.setActiveProject(body.id));
     }
-
-    if (pathname === '/api/projects/update' && req.method === 'POST') {
-      requireToken(req);
+    if (pathname === '/__studio/api/projects/update' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      const result = registry.updateProject(body.id, {
-        name: body.name,
-        root: body.root,
-        inspectFolders: body.inspectFolders,
-      });
-      return sendJson(res, 200, result);
+      return sendJson(
+        res,
+        200,
+        registry.updateProject(body.id, {
+          name: body.name,
+          root: body.root,
+          inspectFolders: body.inspectFolders,
+        }),
+      );
     }
-
-    if (pathname === '/api/projects/remove' && req.method === 'POST') {
-      requireToken(req);
+    if (pathname === '/__studio/api/projects/remove' && req.method === 'POST') {
       const body = await readJsonBody(req);
       wbManager.stop(body.id);
       return sendJson(res, 200, registry.removeProject(body.id));
     }
 
-    // Tasks APIs
-    if (pathname === '/api/tasks/list' && req.method === 'GET') {
-      const project = requireProject(query.projectId);
-      return sendJson(res, 200, tasksEngine.listTasks(project.root));
+    // Health
+    if (pathname === '/api/health' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, service: 'jupiter-game-studio', origin: ORIGIN, port: PORT });
     }
 
-    if (pathname === '/api/tasks/stamp' && req.method === 'GET') {
-      const project = requireProject(query.projectId);
-      return sendJson(res, 200, { stamp: tasksEngine.computeStamp(project.root) });
+    // v2 Shell bootstrap: /api/plugins
+    if (pathname === '/api/plugins' && req.method === 'GET') {
+      const active = registry.getProject();
+      if (!active) {
+        return sendJson(res, 200, {
+          service: 'jupiter-game-studio',
+          project: 'Jupiter Studio',
+          root: '',
+          token: TOKEN,
+          hasCanonicalRegistry: false,
+          inspectFolders: [],
+          plugins: [],
+        });
+      }
+      const plugins = [];
+      if (active.capabilities.hasTasks) {
+        plugins.push({ id: 'task', label: 'Task', entry: 'view.js', icon: 'board', badge: true });
+      }
+      plugins.push({ id: 'folders', label: 'Folders', entry: 'view.js', icon: 'folder', badge: false });
+      return sendJson(res, 200, {
+        service: 'jupiter-game-studio',
+        project: active.name,
+        root: active.root,
+        token: TOKEN,
+        hasCanonicalRegistry: Boolean(active.capabilities.canonicalRegistryPath),
+        inspectFolders: active.inspectFolders,
+        plugins,
+      });
     }
 
-    if (pathname === '/api/tasks/save' && req.method === 'POST') {
-      requireToken(req);
+    // v2 Task plugin APIs
+    if (pathname === '/api/task/badge' && req.method === 'GET') {
+      const active = requireActiveProject();
+      return sendJson(res, 200, { count: tasksEngine.countOpenTasks(active.root) });
+    }
+    if (pathname === '/api/task/list' && req.method === 'GET') {
+      const active = requireActiveProject();
+      return sendJson(res, 200, tasksEngine.listTasks(active.root));
+    }
+    if (pathname === '/api/task/stamp' && req.method === 'GET') {
+      const active = requireActiveProject();
+      return sendJson(res, 200, { stamp: tasksEngine.computeStamp(active.root) });
+    }
+    if (pathname === '/api/task/save' && req.method === 'POST') {
+      requireTaskToken(req);
       const body = await readJsonBody(req);
-      const project = requireProject(body.projectId);
-      return sendJson(res, 200, tasksEngine.saveTask(project.root, body));
+      const active = requireActiveProject();
+      return sendJson(res, 200, tasksEngine.saveTask(active.root, body));
     }
 
-    // Explorer APIs
-    if (pathname === '/api/explorer/list' && req.method === 'GET') {
-      const project = requireProject(query.projectId);
-      return sendJson(res, 200, explorerEngine.listDirectory(project.root, query.dir || ''));
+    // v2 Folders plugin APIs
+    if (pathname === '/api/folders/list' && req.method === 'GET') {
+      const active = requireActiveProject();
+      return sendJson(res, 200, explorerEngine.listDirectory(active.root, query.dir || ''));
+    }
+    if (pathname === '/api/folders/search' && req.method === 'GET') {
+      const active = requireActiveProject();
+      const folders = query.folder ? [query.folder] : active.inspectFolders;
+      return sendJson(res, 200, explorerEngine.searchFiles(active.root, folders, query.q || ''));
+    }
+    if (pathname === '/api/folders/preview' && req.method === 'GET') {
+      const active = requireActiveProject();
+      return sendJson(res, 200, explorerEngine.readPreview(active.root, query.path || ''));
     }
 
-    if (pathname === '/api/explorer/search' && req.method === 'GET') {
-      const project = requireProject(query.projectId);
-      const folders = query.folder ? [query.folder] : project.inspectFolders;
-      return sendJson(res, 200, explorerEngine.searchFiles(project.root, folders, query.q || ''));
-    }
-
-    if (pathname === '/api/explorer/preview' && req.method === 'GET') {
-      const project = requireProject(query.projectId);
-      return sendJson(res, 200, explorerEngine.readPreview(project.root, query.path || ''));
-    }
-
-    if (pathname === '/api/file' && (req.method === 'GET' || req.method === 'HEAD')) {
-      const project = requireProject(query.projectId);
-      return explorerEngine.streamRawFile(req, res, project.root, query.path || '');
-    }
-
-    if (pathname === '/api/action' && req.method === 'POST') {
-      requireToken(req);
-      const body = await readJsonBody(req);
-      const project = requireProject(body.projectId);
-      return sendJson(res, 200, explorerEngine.performNativeAction(project.root, body.action, body.path));
-    }
-
-    // Canonical Assets (SSOT) APIs
+    // v2 SSOT API
     if (pathname === '/api/ssot/status' && req.method === 'GET') {
-      const project = requireProject(query.projectId);
-      return sendJson(res, 200, ssotEngine.inspectCanonicalRegistry(project.root));
+      const active = requireActiveProject();
+      return sendJson(res, 200, formatSsotForV2Shell(ssotEngine.inspectCanonicalRegistry(active.root)));
     }
 
-    // Embedded Project Workbench APIs
-    if (pathname === '/api/workbench/status' && req.method === 'GET') {
-      const project = requireProject(query.projectId);
-      return sendJson(res, 200, wbManager.getStatus(project));
+    // v2 Shared document, file, and native action APIs
+    if (pathname === '/api/document' && req.method === 'GET') {
+      const active = requireActiveProject();
+      const preview = explorerEngine.readPreview(active.root, query.path || '');
+      return sendJson(res, 200, { path: preview.path, text: preview.content || '' });
     }
-
-    if (pathname === '/api/workbench/ensure' && req.method === 'POST') {
-      requireToken(req);
+    if (pathname === '/api/file' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const active = requireActiveProject();
+      return explorerEngine.streamRawFile(req, res, active.root, query.path || '');
+    }
+    if (pathname === '/api/action' && req.method === 'POST') {
+      requireTaskToken(req);
       const body = await readJsonBody(req);
-      const project = requireProject(body.projectId);
-      const status = await wbManager.ensureStarted(project);
-      return sendJson(res, 200, status);
-    }
-
-    if (pathname === '/api/workbench/restart' && req.method === 'POST') {
-      requireToken(req);
-      const body = await readJsonBody(req);
-      const project = requireProject(body.projectId);
-      const status = await wbManager.restart(project);
-      return sendJson(res, 200, status);
+      const active = requireActiveProject();
+      return sendJson(res, 200, explorerEngine.performNativeAction(active.root, body.action, body.path));
     }
 
     // Static web frontend
@@ -293,7 +327,6 @@ function ensureHttpServer() {
     });
     server.on('error', (err) => {
       if (err.code === 'EADDRINUSE') {
-        // Another instance is already running on PORT
         resolve({ origin: ORIGIN, port: PORT, reused: true });
       } else {
         reject(err);
@@ -315,16 +348,15 @@ async function handleRpc(request) {
   const params = request.params || {};
 
   if (method === 'studio/ensure' || method === 'studio/status') {
-    const info = await ensureHttpServer();
-    await wbManager.ensureProxyServer().catch(() => {});
-    const state = registry.listProjects();
+    const resolved = await resolveActiveEntryUrl();
     return {
       ok: true,
-      url: info.origin + '/',
-      origin: info.origin,
-      port: info.port,
-      activeProjectId: state.activeProjectId,
-      projects: state.projects.map((p) => ({
+      url: resolved.url,
+      mode: resolved.mode,
+      origin: ORIGIN,
+      port: PORT,
+      activeProjectId: resolved.state.activeProjectId,
+      projects: resolved.state.projects.map((p) => ({
         id: p.id,
         name: p.name,
         root: p.root,
@@ -349,9 +381,11 @@ async function handleRpc(request) {
       inspectFolders: params.inspectFolders,
       activate: true,
     });
+    const resolved = await resolveActiveEntryUrl();
     return {
       ok: true,
-      url: ORIGIN + '/',
+      url: resolved.url,
+      mode: resolved.mode,
       project: {
         id: result.project.id,
         name: result.project.name,
@@ -362,22 +396,11 @@ async function handleRpc(request) {
     };
   }
 
-  if (method === 'studio/probe') {
-    const root = registry.normalizeRoot(params.root);
-    return {
-      ok: true,
-      root,
-      defaultName: path.basename(root),
-      capabilities: registry.detectProjectCapabilities(root),
-    };
-  }
-
   const err = new Error(`Method not found: ${method}`);
   err.code = -32601;
   throw err;
 }
 
-// Start HTTP server eagerly when worker spawns so sidebar opens fast
 ensureHttpServer().catch((err) => {
   process.stderr.write(`[jupiter-game-studio] HTTP server failed: ${err.message}\n`);
 });

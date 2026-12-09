@@ -7,10 +7,11 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const PROXY_PORT = 60189;
-const MAIN_ORIGIN = 'http://127.0.0.1:60188';
+const MAIN_PORT = 60188;
+const WEB_DIR = path.resolve(__dirname, '..', 'web');
 
 function findFreePort(startPort = 60210) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const server = net.createServer();
     server.unref();
     server.on('error', () => {
@@ -93,8 +94,8 @@ function resolvePythonLauncher() {
 
 class ProjectWorkbenchManager {
   constructor() {
-    this.instances = new Map(); // projectId -> { port, child, origin, targetUrl, config, startedByUs, logs }
-    this.activeProxyTarget = null; // { projectId, port, origin }
+    this.instances = new Map();
+    this.activeProxyTarget = null;
     this.proxyServer = null;
     this.proxyPort = PROXY_PORT;
   }
@@ -118,13 +119,53 @@ class ProjectWorkbenchManager {
     });
   }
 
+  forwardToMainStudio(req, res) {
+    const headers = { ...req.headers, host: `127.0.0.1:${MAIN_PORT}` };
+    const proxyReq = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: MAIN_PORT,
+        path: req.url,
+        method: req.method,
+        headers,
+      },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+        proxyRes.pipe(res);
+      },
+    );
+    proxyReq.on('error', (err) => {
+      if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+    req.pipe(proxyReq);
+  }
+
   handleProxyRequest(req, res) {
+    const pathname = (req.url || '/').split('?')[0];
+
+    // Serve shared v2 project switcher script and studio project registry APIs on the same origin
+    if (pathname === '/__studio/switcher.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const body = fs.readFileSync(path.join(WEB_DIR, 'switcher.js'));
+      res.writeHead(200, {
+        'Content-Type': 'text/javascript; charset=utf-8',
+        'Content-Length': String(body.length),
+        'Cache-Control': 'no-cache',
+      });
+      if (req.method === 'HEAD') res.end();
+      else res.end(body);
+      return;
+    }
+
+    if (pathname.startsWith('/__studio/api/')) {
+      this.forwardToMainStudio(req, res);
+      return;
+    }
+
     const target = this.activeProxyTarget;
     if (!target) {
-      res.writeHead(503, {
-        'Content-Type': 'text/html; charset=utf-8',
-      });
-      res.end('<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:24px;color:#888">No embedded project workbench is active.</body>');
+      res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:24px;background:#0f1012;color:#a0a2a8">No embedded project workbench is active.</body>');
       return;
     }
 
@@ -134,12 +175,15 @@ class ProjectWorkbenchManager {
 
     const headers = { ...req.headers };
     headers.host = upstreamHost;
+    delete headers['accept-encoding'];
     if (typeof headers.origin === 'string' && headers.origin.startsWith(proxyOrigin)) {
       headers.origin = upstreamOrigin;
     }
     if (typeof headers.referer === 'string' && headers.referer.startsWith(proxyOrigin)) {
       headers.referer = upstreamOrigin + headers.referer.slice(proxyOrigin.length);
     }
+
+    const shouldInjectSwitcher = req.method === 'GET' && (pathname === '/' || pathname === '/index.html');
 
     const proxyReq = http.request(
       {
@@ -164,6 +208,26 @@ class ProjectWorkbenchManager {
         if (typeof outHeaders.location === 'string' && outHeaders.location.startsWith(upstreamOrigin)) {
           outHeaders.location = proxyOrigin + outHeaders.location.slice(upstreamOrigin.length);
         }
+
+        const ct = String(outHeaders['content-type'] || '').toLowerCase();
+        if (shouldInjectSwitcher && proxyRes.statusCode === 200 && ct.includes('text/html')) {
+          const chunks = [];
+          proxyRes.on('data', (c) => chunks.push(c));
+          proxyRes.on('end', () => {
+            let html = Buffer.concat(chunks).toString('utf8');
+            const tag = '<script type="module" src="/__studio/switcher.js"></script>';
+            if (!html.includes('/__studio/switcher.js')) {
+              html = html.includes('</body>') ? html.replace('</body>', `${tag}\n</body>`) : html + tag;
+            }
+            const out = Buffer.from(html, 'utf8');
+            delete outHeaders['content-encoding'];
+            outHeaders['content-length'] = String(out.length);
+            res.writeHead(200, outHeaders);
+            res.end(out);
+          });
+          return;
+        }
+
         res.writeHead(proxyRes.statusCode || 502, outHeaders);
         proxyRes.pipe(res);
       },
@@ -171,9 +235,7 @@ class ProjectWorkbenchManager {
 
     proxyReq.on('error', (err) => {
       if (!res.headersSent) {
-        res.writeHead(502, {
-          'Content-Type': 'text/plain; charset=utf-8',
-        });
+        res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
       }
       res.end(`Project workbench upstream error: ${err.message}`);
     });
@@ -215,11 +277,10 @@ class ProjectWorkbenchManager {
       }
     }
 
-    // Static URL declared in .workbench/workbench.json
     if (wb.url) {
       const parsed = new URL(wb.url);
       if (!['127.0.0.1', 'localhost'].includes(parsed.hostname)) {
-        throw new Error('Embedded workbench URL must point to loopback (127.0.0.1 or localhost).');
+        throw new Error('Embedded workbench URL must point to loopback.');
       }
       const port = Number(parsed.port || 80);
       const check = await httpProbe(wb.url);
@@ -237,7 +298,6 @@ class ProjectWorkbenchManager {
       return this.getStatus(project);
     }
 
-    // Check if preferred port is already serving this exact project
     let targetPort = wb.port || 0;
     if (targetPort) {
       const probe = await httpProbe(`http://127.0.0.1:${targetPort}${wb.healthPath || '/'}`);
@@ -254,19 +314,19 @@ class ProjectWorkbenchManager {
           this.activeProxyTarget = { projectId: project.id, port: targetPort, origin };
           return this.getStatus(project);
         }
-        // Port occupied by another project -> choose a free port
         targetPort = await findFreePort(60210);
       }
     } else {
       targetPort = await findFreePort(60210);
     }
 
-    // Spawn the project's workbench process
     let cmd;
     let args;
     if (Array.isArray(wb.command) && wb.command.length > 0) {
       cmd = wb.command[0];
-      args = wb.command.slice(1).map((a) => String(a).replace(/\{port\}/g, String(targetPort)).replace(/\{root\}/g, project.root));
+      args = wb.command
+        .slice(1)
+        .map((a) => String(a).replace(/\{port\}/g, String(targetPort)).replace(/\{root\}/g, project.root));
     } else if (wb.script) {
       const scriptAbs = path.resolve(project.root, wb.script);
       if (!fs.existsSync(scriptAbs)) {

@@ -1,42 +1,24 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Jupiter Game Studio</title>
-  <link rel="stylesheet" href="/style.css">
-</head>
-<body>
-  <div id="app" class="app-shell">
-    <header class="topbar">
-      <div class="topbar-left">
-        <select id="project-select" class="project-select" aria-label="Project"></select>
-        <button id="btn-add-project" class="icon-btn" type="button" title="Register project">+</button>
-        <button id="btn-edit-project" class="icon-btn" type="button" title="Project settings" hidden>&#9881;</button>
-      </div>
-      <div class="topbar-right">
-        <button id="btn-refresh" class="icon-btn" type="button" title="Refresh">&#8635;</button>
-        <button id="btn-open-browser" class="icon-btn" type="button" title="Open in browser">&#8599;</button>
-      </div>
-    </header>
-
-    <nav id="tabbar" class="tabbar" hidden></nav>
-
-    <main id="workspace" class="workspace"></main>
-  </div>
-
-  <div id="modal-backdrop" class="modal-backdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-header">
-        <h2 id="modal-title"></h2>
-        <button id="modal-close" class="icon-btn" type="button" aria-label="Close">&times;</button>
-      </div>
-      <div id="modal-body" class="modal-body"></div>
-    </div>
-  </div>
-
-  <div id="toast" class="toast" role="status" hidden></div>
-
-  <script type="module" src="/app.js"></script>
-</body>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Jupiter Game Studio</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/shell.css" />
+    <script type="module" src="/shell.js"></script>
+    <script type="module" src="/__studio/switcher.js"></script>
+  </head>
+  <body class="app">
+    <aside class="side">
+      <div class="brand"><i class="logo" id="brand-logo">J</i><b id="brand"></b></div>
+      <nav class="nav" aria-label="工作窗口"></nav>
+      <div class="side-foot"></div>
+    </aside>
+    <main class="main">
+      <header class="top" id="toolbar"></header>
+      <section id="workspace"></section>
+    </main>
+    <div id="toast" role="status" hidden></div>
+  </body>
 </html>

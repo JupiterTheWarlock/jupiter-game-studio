@@ -1,0 +1,35 @@
+{
+  "name": "Jupiter Game Studio",
+  "description": "Universal multi-project local studio workbench in Cindy's sidebar: register project folders and inspect tasks, docs, canonical assets, and project workbenches.",
+  "whenToUse": "When the user wants to open the local studio workbench, register or switch local projects, or inspect tasks.md boards, project folders, canonical asset registries, or embedded project workbenches.",
+  "tools": {
+    "studio_status": {
+      "description": "Ensure the local Jupiter Game Studio workbench server is running and return its URL and registered projects."
+    },
+    "studio_pick_folder": {
+      "description": "Open the native OS directory picker for registering a project folder (called by the sidebar UI).",
+      "parameters": {
+        "/properties/title": {
+          "description": "Short prompt title for the folder picker dialog."
+        }
+      }
+    },
+    "studio_ping": {
+      "description": "Keep the on-demand studio server warm while the sidebar workbench is open (called by the sidebar UI)."
+    },
+    "studio_register_project": {
+      "description": "Register or update a local project folder in Jupiter Game Studio and switch to it.",
+      "parameters": {
+        "/properties/name": {
+          "description": "Display name for the project."
+        },
+        "/properties/root": {
+          "description": "Absolute local path to the project root folder."
+        },
+        "/properties/inspectFolders": {
+          "description": "Optional list of project-relative folder paths to inspect."
+        }
+      }
+    }
+  }
+}

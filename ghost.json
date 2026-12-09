@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 3,
+  "minCindyVersion": "0.1.170",
+  "id": "jupiter-game-studio",
+  "name": "Jupiter Game Studio",
+  "description": "Universal multi-project local studio workbench in Cindy's sidebar: register project folders and inspect tasks, docs, canonical assets, and project workbenches.",
+  "whenToUse": "When the user wants to open the local studio workbench, register or switch local projects, or inspect tasks.md boards, project folders, canonical asset registries, or embedded project workbenches.",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "command": "studio",
+  "launch": "on-demand",
+  "pick": true,
+  "readme": {
+    "en": "README.md",
+    "zh-CN": "README.zh-CN.md"
+  },
+  "locales": {
+    "en": "locales/en.json",
+    "zh-CN": "locales/zh-CN.json"
+  },
+  "network": {
+    "hosts": [
+      "http://127.0.0.1:60188",
+      "http://127.0.0.1:60189"
+    ]
+  },
+  "node": {
+    "entry": "node/worker.cjs",
+    "protocol": "json-rpc-stdio",
+    "lifecycle": "on-demand",
+    "idleTimeoutSeconds": 3600
+  },
+  "tools": [
+    {
+      "name": "studio_status",
+      "description": "Ensure the local Jupiter Game Studio workbench server is running and return its URL and registered projects.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_pick_folder",
+      "description": "Open the native OS directory picker for registering a project folder (called by the sidebar UI).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Short prompt title for the folder picker dialog.",
+            "maxLength": 80
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_ping",
+      "description": "Keep the on-demand studio server warm while the sidebar workbench is open (called by the sidebar UI).",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_register_project",
+      "description": "Register or update a local project folder in Jupiter Game Studio and switch to it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Display name for the project.",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "root": {
+            "type": "string",
+            "description": "Absolute local path to the project root folder.",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "inspectFolders": {
+            "type": "array",
+            "description": "Optional list of project-relative folder paths to inspect.",
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        },
+        "required": [
+          "name",
+          "root"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "mcpApps": {
+    "ui": {
+      "resources": [
+        {
+          "uri": "ui://jupiter-game-studio/workbench",
+          "file": "ui/studio.html",
+          "prefersBorder": false,
+          "csp": {
+            "connectDomains": [
+              "http://127.0.0.1:60188"
+            ],
+            "frameDomains": [
+              "http://127.0.0.1:60188",
+              "http://127.0.0.1:60189"
+            ],
+            "resourceDomains": []
+          }
+        }
+      ],
+      "tools": {
+        "studio_status": {
+          "visibility": [
+            "model",
+            "app"
+          ]
+        },
+        "studio_pick_folder": {
+          "visibility": [
+            "app"
+          ]
+        },
+        "studio_ping": {
+          "visibility": [
+            "app"
+          ]
+        },
+        "studio_register_project": {
+          "visibility": [
+            "model",
+            "app"
+          ]
+        }
+      }
+    },
+    "host": {
+      "views": [
+        {
+          "id": "workbench",
+          "title": "Jupiter Game Studio",
+          "resourceUri": "ui://jupiter-game-studio/workbench",
+          "scope": "global"
+        }
+      ],
+      "contributions": [
+        {
+          "id": "titlebar-workbench",
+          "title": "Jupiter Game Studio",
+          "position": "window.titlebar",
+          "view": "workbench",
+          "icon": "workflow"
+        }
+      ],
+      "commands": [
+        {
+          "id": "open-workbench",
+          "title": "Open Jupiter Game Studio",
+          "view": "workbench",
+          "shortcut": "Mod+Shift+W"
+        }
+      ]
+    }
+  }
+}

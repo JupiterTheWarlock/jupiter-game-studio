@@ -18,7 +18,6 @@ document.title = projectLabel;
 document.querySelector("#brand").textContent = projectLabel;
 const brandLogo = document.querySelector("#brand-logo");
 if (brandLogo) brandLogo.textContent = (projectLabel.trim()[0] || "J").toUpperCase();
-
 const foot = document.querySelector(".side-foot");
 
 function sideButton(label, key, act) {
@@ -31,8 +30,7 @@ function sideButton(label, key, act) {
 }
 
 const root = document.documentElement;
-const urlParams = new URLSearchParams(location.search);
-const paramTheme = urlParams.get("theme");
+const paramTheme = new URLSearchParams(location.search).get("theme");
 if (paramTheme === "light" || paramTheme === "dark") {
   root.dataset.theme = paramTheme;
 } else {
@@ -45,7 +43,7 @@ document.body.classList.toggle(
   savedCollapsed !== null ? savedCollapsed === "true" : window.innerWidth < 860,
 );
 
-// ── Canonical Asset Registry (SSOT) bottom-left status capsule + right slide-out drawer ──
+// ── SSOT bottom-left status capsule + right slide-out drawer ──
 let ssotData = null,
   ssotOpen = false;
 
@@ -90,7 +88,9 @@ function renderSsotBody() {
     ssotBody.append(el("div", "读取中…", "ssot-empty"));
     return;
   }
+  const ov = ssotData.openviking;
   const reg = ssotData.registry || {};
+
   const banner = el("div", null, "ssot-banner");
   const regLine = el("div", null, "ssot-banner-row");
   regLine.append(
@@ -105,6 +105,26 @@ function renderSsotBody() {
     ),
   );
   banner.append(regLine);
+
+  if (ov) {
+    const ovLine = el("div", null, "ssot-banner-row");
+    const ovReady = ov.online && ov.authenticated;
+    const ovHost = String(ov.base || "").replace(/^https?:\/\//, "");
+    ovLine.append(
+      el("i", null, "dot st-" + (ovReady ? "ok" : "warn")),
+      el("b", "OpenViking 记忆"),
+      el(
+        "span",
+        ovReady
+          ? "在线 · " + ovHost + (ov.version ? " (v" + ov.version + ")" : "")
+          : ov.online
+            ? "已连接 " + ovHost + " · " + (ov.error || "待鉴权")
+            : "离线（不影响本地资产校验）",
+        "ssot-banner-text",
+      ),
+    );
+    banner.append(ovLine);
+  }
   ssotBody.append(banner);
 
   const slots = reg.slots || [];
@@ -213,7 +233,6 @@ sideButton("切换外观", "theme", () => {
   root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
   localStorage.setItem("wb-theme", root.dataset.theme);
 });
-
 const collapse = sideButton("收起侧栏", "collapse", () => {
   document.body.classList.toggle("collapsed");
   localStorage.setItem(
@@ -222,7 +241,6 @@ const collapse = sideButton("收起侧栏", "collapse", () => {
   );
   collapseLabel();
 });
-
 function collapseLabel() {
   const label = document.body.classList.contains("collapsed")
     ? "展开侧栏"
@@ -236,22 +254,20 @@ collapseLabel();
 let active,
   cleanup,
   sequence = 0;
-
 async function open(id) {
-  if (!settings.plugins || settings.plugins.length === 0) {
+  if (!settings.plugins || !settings.plugins.length) {
     toolbar.replaceChildren(el("h1", "Jupiter Game Studio"));
-    const wrap = el("div", null, "studio-empty");
+    const wrap = el("div");
     wrap.style.cssText =
       "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:32px;text-align:center;";
     wrap.append(
       el("b", "还没有注册项目"),
-      el("span", "点击左上角项目名或下方按钮，注册一个本地项目文件夹即可按统一标准检视。", "text2"),
+      el("span", "点击左上角项目名或下方按钮，注册一个本地项目文件夹即可按统一标准检视。"),
       button("注册项目", () => window.dispatchEvent(new CustomEvent("studio:open-register")), "primary"),
     );
     workspace.replaceChildren(wrap);
     return;
   }
-
   const plugin =
     settings.plugins.find((p) => p.id === id) || settings.plugins[0];
   if (active === plugin.id) return;
@@ -288,7 +304,6 @@ async function open(id) {
   if (n === sequence) cleanup = dispose;
   else dispose?.();
 }
-
 for (const p of settings.plugins || []) {
   const b = button(p.label, () => {
     location.hash = p.id;
@@ -316,7 +331,6 @@ for (const p of settings.plugins || []) {
   b.dataset.id = p.id;
   nav.append(b);
 }
-
 refreshSsot(false);
 window.addEventListener("hashchange", () =>
   open(location.hash.slice(1)).catch((e) => notify(e.message)),

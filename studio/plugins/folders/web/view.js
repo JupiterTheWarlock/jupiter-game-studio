@@ -77,11 +77,15 @@ export async function mount({ toolbar, workspace }) {
     tree.replaceChildren();
     const list = searchItems ?? items;
     if (!searchItems && currentDir && currentDir !== currentRoot) {
-      const up = button("↩ 上一级", () => {
-        const parts = currentDir.split("/").filter(Boolean);
-        parts.pop();
-        return loadDir(parts.join("/"));
-      }, "folders-row");
+      const up = button(
+        "↩ 上一级",
+        () => {
+          const parts = currentDir.split("/").filter(Boolean);
+          parts.pop();
+          return loadDir(parts.join("/"));
+        },
+        "folders-row",
+      );
       tree.append(up);
     }
     if (!list.length) {

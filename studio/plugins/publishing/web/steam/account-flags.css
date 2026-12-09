@@ -1,0 +1,79 @@
+/* Valve public store styles; see the capsule audit for source URLs. */
+.ds_flag {
+	position: absolute;
+	inset-inline-start: 0;
+	top: 14px;
+	font-size: 10px;
+	color: #111111;
+    box-shadow: 0 0 10px rgba(0,0,0,0.9);
+
+	height: 18px;
+	line-height: 19px;
+	padding-block: 0;
+	padding-inline: 18px 0;
+	white-space: nowrap;
+	z-index: 5;
+}
+.ds_flag.ds_owned_flag {
+	background: url("data:image/svg+xml,%3Csvg width='11' height='10' viewBox='0 0 11 10' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='1' y='1' width='8' height='2' fill='%23111111'/%3E%3Crect x='1' y='4' width='8' height='2' fill='%23111111'/%3E%3Crect x='1' y='7' width='8' height='2' fill='%23111111'/%3E%3C/svg%3E%0A") no-repeat 4px 4px #4F95BD;
+}
+.ds_flag.ds_wishlist_flag {
+	background: url("data:image/svg+xml,%3Csvg width='11' height='10' viewBox='0 0 11 10' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M5.31189 0.0504065L6.54671 3.85081H10.5427L7.30988 6.19959L8.5447 10L5.31189 7.65122L2.07907 10L3.31389 6.19959L0.0810761 3.85081H4.07706L5.31189 0.0504065Z' fill='%23111111'/%3E%3C/svg%3E%0A") no-repeat 4px 4px #d3deea;
+}
+.ds_collapse_flag.ds_flagged .ds_flag {
+	overflow: hidden;
+	max-width: 0;
+	transition: all 0.5s;
+	-webkit-transition: all 0.5s;
+}
+.ds_collapse_flag.ds_flagged:hover .ds_flag {
+	max-width: 120px;
+}
+.search_result_row .ds_flag {
+	top: 12px;
+}
+.search_result_row.ds_flagged:not(.ds_wishlist) .search_capsule,
+.search_result_row.ds_flagged:not(.ds_wishlist) .platform_img {
+	opacity: 0.3;
+}
+.search_result_row.ds_flagged:not(.ds_wishlist) .search_name {
+	color: #62696e;
+}
+.main_cluster_content .cluster_capsule .ds_flag {
+	box-shadow: 0 0 6px 0 #000000;
+}
+.store_capsule .ds_flag { /* May need further adjustment for your particular capsule style */
+	inset-inline-start: 0px;
+}
+.hero_capsule .ds_flag {
+	top: 3%;
+}
+.TopSellerCapsule .ds_flag {
+	top: 15%;
+}
+.home-flags .ds_flagged {
+	container-type: inline-size;
+	container-name: ds_flagged_capsule;
+}
+
+@container ds_flagged_capsule (max-width: 250px) {
+	.ds_flag {
+		width: 0;
+		overflow: hidden;
+	}
+}
+
+.home-flags .ds_flag.ds_wishlist_flag {
+	color: #fff;
+	background: url("data:image/svg+xml,%3Csvg width='11' height='10' viewBox='0 0 11 10' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M5.31189 0.0504065L6.54671 3.85081H10.5427L7.30988 6.19959L8.5447 10L5.31189 7.65122L2.07907 10L3.31389 6.19959L0.0810761 3.85081H4.07706L5.31189 0.0504065Z' fill='%23fff'/%3E%3C/svg%3E%0A") no-repeat 4px 4px #03628b;
+	box-shadow: none;
+	padding-inline-start: 19px;
+}
+.home-flags .ds_flag.ds_wishlist_flag:dir(rtl) {
+	background-position: right 4px top 4px;
+}
+
+
+.home-flags .ds_flag {
+	top: 5px;
+}

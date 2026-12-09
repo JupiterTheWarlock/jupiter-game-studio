@@ -1,0 +1,72 @@
+{
+  "brazilian": {
+    "owned": "NA BIBLIOTECA",
+    "wishlist": "NA LISTA DE DESEJOS",
+    "ranking": "Mais vendidos"
+  },
+  "english": {
+    "owned": "IN LIBRARY",
+    "wishlist": "ON WISHLIST",
+    "ranking": "Top Sellers"
+  },
+  "french": {
+    "owned": "DANS LA BIBLIOTHÈQUE",
+    "wishlist": "SUR LISTE DE SOUHAITS",
+    "ranking": "Meilleures ventes"
+  },
+  "german": {
+    "owned": "IN BIBLIOTHEK",
+    "wishlist": "AUF DER WUNSCHLISTE",
+    "ranking": "Topseller"
+  },
+  "japanese": {
+    "owned": "ライブラリ内",
+    "wishlist": "ウィッシュリストに追加済み",
+    "ranking": "売上トップ"
+  },
+  "koreana": {
+    "owned": "라이브러리에 있음",
+    "wishlist": "찜 목록에 있음",
+    "ranking": "최고 인기 게임"
+  },
+  "latam": {
+    "owned": "EN LA BIBLIOTECA",
+    "wishlist": "EN LISTA DE DESEADOS",
+    "ranking": "Los más vendidos"
+  },
+  "polish": {
+    "owned": "W BIBLIOTECE",
+    "wishlist": "NA LIŚCIE ŻYCZEŃ",
+    "ranking": "Bestsellery"
+  },
+  "russian": {
+    "owned": "В БИБЛИОТЕКЕ",
+    "wishlist": "В ЖЕЛАЕМОМ",
+    "ranking": "Лидеры продаж"
+  },
+  "schinese": {
+    "owned": "在库中",
+    "wishlist": "已在愿望单中",
+    "ranking": "热销商品"
+  },
+  "spanish": {
+    "owned": "EN LA BIBLIOTECA",
+    "wishlist": "EN LA LISTA DE DESEADOS",
+    "ranking": "Lo más vendido"
+  },
+  "tchinese": {
+    "owned": "於收藏庫內",
+    "wishlist": "於願望清單內",
+    "ranking": "暢銷商品"
+  },
+  "thai": {
+    "owned": "อยู่ในคลัง",
+    "wishlist": "อยู่ในสิ่งที่อยากได้",
+    "ranking": "ขายดีที่สุด"
+  },
+  "turkish": {
+    "owned": "KÜTÜPHANEDE",
+    "wishlist": "İSTEK LİSTESİNDE",
+    "ranking": "Çok Satanlar"
+  }
+}

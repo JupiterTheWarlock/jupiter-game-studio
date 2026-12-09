@@ -1,7 +1,7 @@
 {
   "name": "Jupiter Game Studio",
-  "description": "Cindy 右侧栏通用多项目本地工作台：注册本地项目文件夹，一键检视任务看板、指定目录文档与媒体、真源资产及项目自带工作台。",
-  "whenToUse": "需要打开本地项目工作台、注册或切换本地项目、检视 tasks.md 任务看板、项目文档与媒体目录、真源资产清单或项目自带工作台时找我。",
+  "description": "Cindy 右侧栏通用多项目游戏工作台：注册本地项目文件夹，一键检视 Task 任务看板、1:1 Steam/TapTap 发行预览与物料、真源资产抽屉及指定目录。",
+  "whenToUse": "需要打开本地项目工作台、注册或切换本地项目、检视 tasks.md 任务看板、Steam/TapTap 发行物料与预览、真源资产清单或项目文件夹时找我。",
   "tools": {
     "studio_status": {
       "description": "确保本地 Jupiter Game Studio 工作台服务运行，并返回访问地址与已注册项目列表。"

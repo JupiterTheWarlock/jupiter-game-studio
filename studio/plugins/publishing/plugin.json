@@ -1,0 +1,7 @@
+{
+  "label": "Publishing",
+  "order": 20,
+  "entry": "view.js",
+  "icon": "publishing",
+  "badge": true
+}

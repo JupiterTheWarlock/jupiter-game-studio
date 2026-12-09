@@ -1,0 +1,2101 @@
+@import url("steam/account-flags.css");
+.featured-sample,
+.deal-capsule,
+.vertical-tile,
+.study-results .search_result_row,
+.rank-art {
+  position: relative;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-width: 0 !important;
+  overflow-x: clip;
+}
+body.v6 {
+  font:
+    14px Arial,
+    Helvetica,
+    sans-serif;
+  color: #c6d4df;
+  background: #1b2838;
+}
+#preview {
+  min-height: 100vh;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+img,
+video {
+  vertical-align: middle;
+}
+.official-head,
+.official-banner {
+  width: 100%;
+  overflow: hidden;
+}
+.official-head {
+  background: #171d25;
+}
+.official-nav {
+  background: linear-gradient(180deg, #182431, #172333);
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.official-banner {
+  background: #2786d9;
+}
+.official-head button,
+.official-nav input,
+.official-banner button {
+  pointer-events: none;
+}
+.official-banner:empty {
+  display: none;
+}
+.game_page_background.game {
+  max-width: none;
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: 1438px auto;
+}
+.page_top_area,
+.queue-strip,
+#game_highlights,
+.page_content.middle_page {
+  width: min(1200px, calc(100% - 36px));
+  margin: 0 auto;
+}
+.page_top_area .page_content {
+  width: 100%;
+  margin: 0 auto;
+  min-height: 83px;
+  box-sizing: border-box;
+  padding: 23px 0 8px;
+}
+.breadcrumbs {
+  font-size: 12px;
+  color: #8f98a0;
+}
+.apphub_AppName {
+  font:
+    400 26px/32px "Segoe UI",
+    sans-serif;
+  color: white;
+}
+.apphub_HomeHeaderContent {
+  display: block;
+}
+.apphub_OtherSiteInfo {
+  float: right;
+}
+.game_background_glow {
+  padding: 0 0 1px;
+  background: radial-gradient(800px 120px at 50% 100%, #0008, transparent);
+}
+#game_highlights {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 16px;
+  padding-bottom: 6px;
+  background: linear-gradient(to right, transparent 50%, #0006);
+  align-items: stretch;
+}
+#game_highlights .rightcol {
+  float: none;
+  margin: 0;
+  width: 31.25%;
+  min-width: 0;
+}
+#game_highlights .leftcol {
+  float: none;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+#game_highlights .glance_ctn {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+#game_highlights .game_header_image_full {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#game_highlights .glance_mid_ctn {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.game_description_snippet {
+  font:
+    14px/1.52 "Segoe UI",
+    sans-serif;
+  color: #d6d7d8;
+  max-height: none;
+  margin: 10px 0 14px;
+  padding-right: 12px;
+}
+.glance_tags_ctn {
+  margin-top: auto;
+}
+.app_tag {
+  padding: 2px 7px;
+  margin-right: 2px;
+  display: inline-block;
+  color: #67c1f5;
+  background: #67c1f533;
+  border-radius: 2px;
+  font-size: 11px;
+}
+.gallery-stage {
+  aspect-ratio: 16/9;
+  background: #10161c;
+}
+.gallery-stage > * {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.gallery-strip {
+  display: flex;
+  gap: 4px;
+  overflow: auto;
+  scrollbar-width: none;
+  margin: 5px 0;
+}
+.gallery-thumb {
+  background: #151b22;
+  position: relative;
+  flex: 0 0 14.5%;
+  padding: 0;
+  border: 2px solid transparent;
+  opacity: 0.65;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+}
+.gallery-thumb.selected {
+  border-color: white;
+  opacity: 1;
+}
+.gallery-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.play-sign {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: white;
+  background: #000b;
+  border-radius: 50%;
+  padding: 4px 7px;
+}
+.gallery-nav {
+  display: flex;
+  justify-content: space-between;
+  border-top: 3px solid #223242;
+}
+.gallery-nav button {
+  border: 0;
+  background: #263b50;
+  color: #90a7b6;
+  font-size: 10px;
+  padding: 2px 12px;
+}
+.queue-strip {
+  background: linear-gradient(150deg, #263b50, #142332);
+  box-sizing: border-box;
+  min-height: 50px;
+  padding: 14px;
+  margin-bottom: 25px;
+}
+.queue-strip .queue_ctn {
+  width: 100%;
+  padding: 0;
+}
+.queue-strip img:not([src]) {
+  display: none;
+}
+.page_content.middle_page {
+  display: grid;
+  grid-template-columns: minmax(0, 780fr) minmax(0, 395fr);
+  gap: 24px;
+  padding-bottom: 60px;
+}
+.middle_page > .rightcol,
+.middle_page > .leftcol {
+  width: auto !important;
+  float: none;
+  margin: 0;
+  min-width: 0;
+}
+.game_area_description {
+  width: 100%;
+  font:
+    15px/1.6 "Segoe UI",
+    sans-serif;
+}
+.game_area_description h2,
+.steam-heading {
+  margin: 22px 0 12px;
+  font:
+    500 20px/1.35 "Segoe UI",
+    sans-serif;
+  color: #fff;
+}
+.game_area_description video {
+  max-width: 100%;
+  width: auto;
+  height: auto;
+}
+.features,
+.languages,
+.details-block,
+.achievement-box,
+.game_meta_data > .steam-section {
+  background: #101923;
+  padding: 14px;
+  margin: 0 0 12px;
+}
+.features .block,
+.details-block .block {
+  margin: 0;
+}
+.game_meta_data table {
+  width: 100%;
+  font: 12px Arial;
+  color: #8796a5;
+}
+.game_meta_data th {
+  font-weight: 400;
+}
+.game_meta_data td {
+  padding: 2px;
+}
+.game_meta_data .checkcol {
+  text-align: center;
+  color: #67c1f5;
+}
+.game_meta_data .unsupported_language {
+  display: none;
+}
+.demo-offer,
+.input-notice {
+  background: linear-gradient(100deg, #384d5c, #294551);
+  padding: 16px;
+  margin: 10px 0;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.demo-offer h2 {
+  font:
+    20px "Segoe UI",
+    sans-serif;
+  margin: 0;
+}
+.offer-action,
+.play {
+  background: linear-gradient(90deg, #75a026, #537918);
+  color: #e5f3c5;
+  padding: 8px 17px;
+  border-radius: 2px;
+}
+.input-notice,
+.price-sim {
+  background: #17212e;
+  padding: 12px;
+  font-size: 12px;
+}
+.price-preview {
+  display: flex;
+  gap: 8px;
+  margin: 8px;
+}
+.price-preview input {
+  width: 110px;
+  padding: 4px;
+}
+.event-card {
+  border: 0;
+  display: block;
+  background: #192838;
+  color: #ccd5df;
+  text-align: left;
+  padding: 0;
+  max-width: 430px;
+  width: 100%;
+}
+.event-card > img,
+.event-card > .placeholder {
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+}
+.event-caption {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+}
+.event-caption img {
+  width: 28px;
+  height: 28px;
+}
+.event-caption small {
+  margin-left: auto;
+}
+.placeholder {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  border: 1px dashed #66758066;
+  box-sizing: border-box;
+  min-height: 32px;
+  max-width: 100%;
+  background: #24333e;
+  color: #b9c5cc;
+  font:
+    13px "Segoe UI",
+    sans-serif;
+  padding: 8px;
+}
+.steam-button {
+  border: 0;
+  border-radius: 2px;
+  background: #344c60;
+  color: #c4e5f6;
+  padding: 7px 14px;
+}
+.steam-button:hover {
+  background: #47718d;
+}
+.ach-icons {
+  display: flex;
+  gap: 6px;
+}
+.ach-icons > * {
+  width: 64px;
+  height: 64px;
+  font-size: 10px;
+}
+.discovery,
+.events-page,
+.achievements-page {
+  max-width: 1200px;
+  margin: 30px auto 0;
+  padding: 0 15px 60px;
+  box-sizing: border-box;
+}
+.discovery .store_main_capsule {
+  display: flex;
+  background: #101c28;
+  box-shadow: 0 0 8px #0009;
+  height: auto;
+  color: white;
+}
+.featured-cover {
+  width: 64%;
+  object-fit: cover;
+  align-self: stretch;
+}
+.featured-info {
+  flex: 1;
+  min-width: 0;
+  padding: 16px;
+}
+.featured-info h2 {
+  font:
+    25px "Segoe UI",
+    sans-serif;
+  color: #fff;
+  margin: 0 0 20px;
+}
+.mini-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 18px;
+}
+.mini-grid img {
+  width: 100%;
+  opacity: 0.8;
+}
+.discovery .search_result_row {
+  width: min(780px, 90%);
+  margin: 5px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #19232f;
+  min-height: 45px;
+}
+.search_name {
+  flex: 1;
+}
+.search_name > * {
+  display: block;
+}
+.search_result_row > span {
+  padding: 0 12px;
+}
+.search_name small {
+  font-size: 11px;
+  color: #8a99a5;
+}
+.sale-wall,
+.library-panels {
+  display: flex;
+  gap: 14px;
+}
+.sale-wall img {
+  max-width: 32%;
+  width: 175px;
+  aspect-ratio: 748/896;
+  object-fit: cover;
+}
+.hover-preview {
+  position: fixed;
+  width: 269px;
+  z-index: 20;
+  color: #182633;
+  background: #c6d4df;
+  padding: 14px;
+  box-shadow: 0 4px 14px #0008;
+}
+.hover-preview img {
+  width: 100%;
+  display: block;
+  margin: 8px 0;
+}
+.client {
+  background: #21252d;
+  min-height: 100vh;
+  font:
+    14px "Segoe UI",
+    sans-serif;
+}
+.client-menubar {
+  padding: 9px 18px;
+  background: linear-gradient(#272a30, #191d23);
+}
+.client-menubar small {
+  color: #8e959e;
+}
+.client-tabs {
+  display: flex;
+  gap: 25px;
+  text-transform: uppercase;
+  font-size: 20px;
+  padding: 8px 0;
+}
+.client-tabs b {
+  color: white;
+  border-bottom: 3px solid #1a9fff;
+}
+.client-body {
+  display: grid;
+  grid-template-columns: minmax(160px, 16%) 1fr;
+  min-height: calc(100vh - 80px);
+}
+.game-tree {
+  background: linear-gradient(100deg, #24292f, #1c2025);
+  border-right: 2px solid #15191e;
+  padding: 12px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.game-tree > small {
+  text-transform: uppercase;
+  color: #97a4af;
+}
+.game-tree button {
+  text-align: left;
+  background: #303a44;
+  border: 0;
+  color: #d6dee6;
+  padding: 7px;
+}
+.game-tree img {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+}
+.library-content {
+  min-width: 0;
+}
+.library-content > .steam-section {
+  padding: 12px 24px;
+}
+.library-content > .steam-section > img {
+  width: min(480px, 100%);
+  cursor: pointer;
+}
+.shelf img {
+  width: 190px;
+  cursor: pointer;
+}
+.library-hero {
+  position: relative;
+  overflow: hidden;
+  height: clamp(280px, 28vw, 580px);
+  background: #131820;
+}
+.hero-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hero-fade {
+  position: absolute;
+  inset: 60% 0 0;
+  background: linear-gradient(transparent, #21252d);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+.hero-logo {
+  position: absolute;
+  left: 3%;
+  bottom: 6%;
+  height: auto;
+  width: auto;
+  object-fit: contain;
+}
+.hero-logo.center {
+  left: 50%;
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+}
+.play-bar {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 77px;
+  padding: 10px 20px;
+  background: #2c333c;
+}
+.play {
+  font-size: 19px;
+  font-weight: 600;
+  min-width: 125px;
+  text-align: center;
+  background: linear-gradient(95deg, #80b233, #4d941c);
+  color: white;
+}
+.play-stat > * {
+  display: block;
+}
+.play-stat small {
+  text-transform: uppercase;
+  color: #949fa8;
+  font-size: 11px;
+}
+.library-panels {
+  padding: 16px 24px;
+  align-items: flex-start;
+}
+.library-panels > .steam-section {
+  flex: 2;
+}
+.library-side {
+  flex: 1;
+  min-width: 180px;
+}
+.library-side img {
+  max-width: 100%;
+}
+.library-side .achievement-box {
+  background: #2c333c;
+}
+.news-mast,
+.ach-header {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  padding: 20px;
+  background: #202c37;
+}
+.news-mast img,
+.ach-header img {
+  width: 180px;
+}
+.news-mast h1,
+.ach-header h1 {
+  font:
+    28px "Segoe UI",
+    sans-serif;
+  color: #f5f6f7;
+}
+.event-tabs,
+.ach-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 15px 0;
+}
+.events-page > .event-card {
+  margin-top: 18px;
+}
+.news-popup {
+  max-width: 540px;
+  margin: 20px auto;
+  padding: 10px;
+  background: #282d35;
+  box-shadow: 0 8px 24px #000a;
+}
+.news-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.news-bar button {
+  margin-left: auto;
+}
+.news-popup > .placeholder,
+.news-popup > img {
+  height: min(65vh, 660px);
+  width: 100%;
+  margin: 8px 0;
+  object-fit: contain;
+}
+.event-detail > img,
+.event-detail > .placeholder {
+  width: 100%;
+  aspect-ratio: 1920/622;
+}
+.achievements-page {
+  max-width: 1060px;
+}
+.ach-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  background: #202933;
+  margin: 6px 0;
+  padding: 10px 14px;
+}
+.ach-row > img,
+.ach-row > .placeholder {
+  width: 64px;
+  height: 64px;
+  font-size: 10px;
+}
+.ach-text {
+  flex: 1;
+}
+.ach-text small {
+  display: block;
+  color: #9daab5;
+}
+.ach-progress {
+  height: 5px;
+  background: #10161b;
+  margin-top: 7px;
+}
+.ach-progress > div {
+  height: 100%;
+  background: #64a9d4;
+}
+.steam-toast {
+  position: fixed;
+  bottom: 14px;
+  right: 14px;
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  background: #242930;
+  color: white;
+  box-shadow: 0 4px 14px #0008;
+}
+.steam-toast > img,
+.steam-toast > .placeholder {
+  width: 56px;
+  height: 56px;
+  font-size: 10px;
+}
+.steam-toast small,
+.steam-toast b {
+  display: block;
+}
+.steam-section {
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .page_content.middle_page {
+    grid-template-columns: 1fr;
+  }
+  .client-body {
+    grid-template-columns: 120px 1fr;
+  }
+  .play-bar,
+  .library-panels {
+    flex-wrap: wrap;
+  }
+  .official-head,
+  .official-banner {
+    max-width: 100%;
+  }
+  #game_highlights {
+    flex-direction: column;
+  }
+  #game_highlights .rightcol {
+    width: 100%;
+  }
+  .official-nav {
+    overflow: hidden;
+  }
+}
+
+.game_page_background_ctn {
+  display: none;
+}
+
+.game_page_background_ctn {
+  display: block;
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  margin-inline: auto;
+  width: 100%;
+  height: 100%;
+  min-width: 800px;
+  max-width: 2300px;
+  z-index: -1;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 4%,
+    black 30%,
+    black 70%,
+    transparent 96%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 4%,
+    black 30%,
+    black 70%,
+    transparent 96%
+  );
+
+  background: radial-gradient(
+    1000px 500px at 23% top,
+    hsl(213 53% 31% / 1),
+    rgba(0, 0, 0, 0)
+  );
+}
+.game_page_background_ctn img.gameTexture {
+  width: 100%;
+  height: auto;
+  filter: saturate(0.1) opacity(0.2);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    black 38%,
+    rgba(0, 0, 0, 0.5) 98%
+  );
+  mask-image: linear-gradient(180deg, black 38%, rgba(0, 0, 0, 0.5) 96%);
+  mix-blend-mode: lighten;
+}
+
+.game_page_background_ctn.bundle img.gameTexture {
+  /* For bundles, make the background more transparent and sooner */
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    black 200px,
+    rgba(0, 0, 0, 0.3) 600px,
+    transparent 1000px
+  );
+  mask-image: linear-gradient(
+    180deg,
+    black 200px,
+    rgba(0, 0, 0, 0.3) 600px,
+    transparent 1000px
+  );
+}
+
+.game_page_background_ctn img.gameColor {
+  position: absolute;
+  width: 100%;
+  top: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  bottom: 0;
+  filter: blur(60px);
+  opacity: 0.5;
+
+  -webkit-mask-image: linear-gradient(180deg, black 200px, transparent 700px);
+  mask-image: linear-gradient(180deg, black 200px, transparent 700px);
+  mix-blend-mode: color;
+}
+
+.game_page_background.game {
+  position: relative;
+  isolation: isolate;
+}
+.game_page_background_ctn {
+  overflow: hidden;
+  pointer-events: none;
+}
+.official-nav > div {
+  width: min(1200px, 100%);
+  max-width: 1200px;
+}
+.page_top_area .page_title_area.page_content {
+  min-height: 0;
+  padding: 0;
+}
+.widestore #game_highlights {
+  gap: 0;
+  padding-bottom: 12px;
+}
+.widestore #game_highlights > .leftcol {
+  box-sizing: border-box;
+  padding-right: 16px;
+}
+.widestore .page_content.middle_page {
+  display: grid;
+  grid-template-columns: minmax(0, 780fr) minmax(0, 396fr);
+  gap: 24px;
+}
+.middle_page > .game_description_column,
+.middle_page > .game_meta_data {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+}
+.queue-strip {
+  padding: 0;
+  min-height: 0;
+  margin-bottom: 24px;
+}
+.queue-strip .queue_ctn {
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 8px 0;
+}
+.page_top_area .apphub_AppName {
+  margin: 0;
+}
+.gallery-nav {
+  height: 13px;
+}
+.game_meta_data .game_area_details_specs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.game_area_details_specs img {
+  width: 17px;
+}
+.features .icon {
+  padding: 3px 8px;
+  background: #18212c;
+}
+.game_meta_data .name {
+  color: #67c1f5;
+}
+.game_description_column .game_area_description {
+  width: 100%;
+  max-width: 780px;
+}
+.sale-wall .vertical-tile {
+  width: 190px;
+  max-width: 30%;
+}
+.sale-wall .vertical-tile img {
+  width: 100%;
+  max-width: 100%;
+  display: block;
+}
+.ach-icons .placeholder {
+  padding: 3px;
+}
+.event-card {
+  position: relative;
+}
+.event-card > .placeholder {
+  display: grid;
+  place-content: center;
+}
+.game_page_background_ctn .gameTexture {
+  height: auto;
+}
+.official-head [data-disabled] {
+  pointer-events: none;
+}
+@media (max-width: 800px) {
+  .widestore .page_content.middle_page {
+    grid-template-columns: 1fr;
+  }
+}
+
+.featured-sample {
+  position: relative !important;
+  display: flex !important;
+  inset: auto !important;
+  max-width: 100%;
+  height: auto !important;
+  aspect-ratio: 1200/481;
+  overflow: hidden;
+}
+.featured-sample [data-part="main_capsule"] {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  overflow: hidden;
+}
+.featured-sample .featured-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.featured-sample > [data-part="main_capsule"] + div {
+  width: 32%;
+  max-width: 400px;
+  height: auto;
+}
+.featured-sample [data-part="app_name"] {
+  height: auto;
+  min-height: 45px;
+}
+.featured-sample [data-part="screenshots"] {
+  width: 100%;
+  height: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.featured-sample [data-part="screenshots"] img {
+  width: 100%;
+  height: auto;
+  cursor: pointer;
+}
+.featured-sample [data-part="reason"] {
+  height: auto;
+  padding: 12px;
+}
+.discovery {
+  padding-inline: 0;
+  width: min(1200px, 96%);
+}
+.discovery .sample-search {
+  width: min(878px, 100%);
+  position: relative;
+  display: flex;
+  min-height: 45px;
+  height: auto;
+  gap: 0;
+}
+.sample-search [data-part="search_capsule"] {
+  width: auto;
+  height: auto;
+  flex: none;
+}
+.sample-search img {
+  width: auto;
+  height: auto;
+  display: block;
+}
+.sample-search > div:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+  width: auto;
+}
+.sample-search [data-part="search_name"] {
+  width: auto;
+  flex: 1;
+}
+.feed-sample {
+  display: flex;
+  max-width: 100%;
+  position: relative;
+  cursor: pointer;
+  margin-top: 20px;
+}
+.feed-sample [data-part="art"] > * {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.feed-sample [data-part="body"] {
+  white-space: normal;
+}
+.sample-ach {
+  max-width: 100%;
+  min-height: 78px;
+  height: auto;
+  margin-bottom: 4px;
+  background: #222a34;
+}
+.sample-ach img,
+.sample-ach button.placeholder {
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  font-size: 9px;
+  padding: 0;
+}
+.sample-ach [data-part="description"] {
+  max-width: 100%;
+}
+.sample-ach [data-heading] {
+  white-space: normal;
+  width: auto;
+}
+.sample-ach .ach-progress {
+  width: min(230px, 100%);
+}
+.achievements-page {
+  max-width: 1200px;
+}
+.shelf {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.vertical-tile {
+  background: #162332;
+}
+.vertical-tile small {
+  display: block;
+  padding: 6px 10px;
+  text-align: right;
+}
+.sale-wall .vertical-tile img {
+  aspect-ratio: auto;
+}
+.discovery .steam-heading {
+  text-transform: uppercase;
+  font:
+    15px "Segoe UI",
+    sans-serif;
+  letter-spacing: 0.6px;
+}
+.hero-fade {
+  mix-blend-mode: normal;
+  inset: 70% 0 0;
+  height: auto;
+}
+.library-side .ach-icons > * {
+  max-width: 64px;
+}
+.event-detail .placeholder {
+  min-height: 140px;
+}
+.apphub_OtherSiteInfo a {
+  background: #67c1f533;
+  color: #67c1f5;
+  border: 0;
+}
+.store-sim {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+#preview .page_content.middle_page {
+  display: grid;
+  grid-template-columns: minmax(0, 780px) minmax(0, 396px);
+  gap: 24px;
+  justify-content: center;
+}
+#preview .page_title_area.game_title_area {
+  box-sizing: border-box;
+  height: 83px;
+  min-height: 0;
+  padding: 0;
+}
+#preview .queue-strip {
+  height: 56px;
+  min-height: 0;
+  margin-bottom: 24px;
+}
+#preview .queue-strip .queue_ctn {
+  min-height: 0;
+  margin: 0;
+  height: 56px;
+  box-sizing: border-box;
+  padding: 6px;
+}
+#preview .page_content.middle_page > .leftcol {
+  grid-column: 1;
+  width: 100% !important;
+}
+#preview .page_content.middle_page > .rightcol {
+  grid-column: 2;
+  width: 100% !important;
+}
+.sample-search .small-cover {
+  max-width: 100%;
+  height: auto;
+}
+.store-sim select {
+  color-scheme: dark;
+}
+.store-sim button {
+  background: #293c50;
+  color: #acccdf;
+  border: 1px solid #415365;
+  padding: 5px 9px;
+}
+.event-detail .game_area_description {
+  max-width: 780px;
+  margin: auto;
+}
+.feed-sample [data-part="art"] {
+  display: flex;
+  align-items: stretch;
+}
+.feed-sample [data-part="art"] > .placeholder {
+  min-width: 140px;
+}
+.deck-options {
+  display: flex;
+  gap: 4px;
+}
+.deck-options button {
+  background: #23384b;
+  border: 0;
+  color: #c6d4df;
+  padding: 4px;
+}
+.deck-value {
+  margin-bottom: 8px;
+}
+.deck-value[data-rating="verified"] {
+  color: #90b84c;
+}
+.deck-value[data-rating="playable"] {
+  color: #d4b767;
+}
+.metadata-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 6px;
+  background: #162433;
+}
+.metadata-tags[hidden] {
+  display: none;
+}
+.price-preview input {
+  color: #d6dce2;
+  background: #233446;
+  border: 1px solid #42576a;
+  border-radius: 2px;
+  padding: 5px;
+}
+.steam-toast {
+  animation: toast-in 0.18s ease-out;
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@media (max-width: 800px) {
+  #preview .page_content.middle_page {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.library-content .client-links {
+  display: flex;
+  gap: 12px;
+  padding: 7px 20px;
+  background: #30353d;
+}
+.client-links button {
+  background: transparent;
+  color: #c3cad0;
+  padding: 4px 8px;
+}
+.lib-search {
+  box-sizing: border-box;
+  width: 100%;
+  background: #181c21;
+  color: #cdd5dc;
+  padding: 6px;
+  border: 1px solid #43484e;
+}
+.event-card {
+  cursor: pointer;
+}
+.news-popup > button:last-child {
+  width: 100%;
+}
+
+.news-layout {
+  display: grid;
+  grid-template-columns: min(300px, 20%) minmax(0, 1fr);
+  min-height: calc(100vh - 104px);
+  background: #101922;
+}
+.news-layout .events-page {
+  margin: 0;
+  padding: 0 24px 35px;
+  width: 100%;
+  max-width: 1248px;
+}
+.community-sidebar {
+  max-width: 100%;
+  min-height: calc(100vh - 104px);
+  height: auto !important;
+  background: #1e2733;
+  overflow: hidden;
+}
+.community-mast,
+.community-head {
+  max-width: 100%;
+}
+.community-mast {
+  background: linear-gradient(120deg, #273241, #161d27);
+  overflow: hidden;
+}
+.community-head {
+  margin: 0 auto 18px;
+  background: linear-gradient(110deg, #223344, #1b2633);
+}
+.community-head img {
+  object-fit: cover;
+}
+.achievement-filters {
+  padding: 10px 0;
+  border-bottom: 1px solid #425061;
+}
+.achievement-filters input {
+  accent-color: #61afdd;
+}
+.achievements-page > .steam-heading {
+  background: #26445d;
+  padding: 8px 14px;
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.sample-ach {
+  margin: 0;
+  border-bottom: 1px solid #35404c;
+}
+.news-layout .event-tabs {
+  margin: 10px 0;
+}
+.community-sidebar form {
+  pointer-events: none;
+}
+.feed-sample {
+  max-width: 100%;
+}
+.community-mast [data-name],
+.community-head [data-name] {
+  width: auto !important;
+  min-width: max-content;
+}
+
+#preview .community-mast,
+#preview .community-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  box-sizing: border-box;
+  padding: 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  color: #dfe6ee;
+}
+#preview .community-mast {
+  width: 100%;
+  height: 150px;
+  background: linear-gradient(115deg, #344459, #1c2530);
+}
+#preview .community-mast > img {
+  align-self: center;
+  width: 285px;
+  max-width: 40%;
+  height: auto;
+  object-fit: contain;
+}
+#preview .community-head {
+  width: min(1184px, 100%);
+  height: 219px;
+  color: white;
+  background: linear-gradient(105deg, #2c3c4c, #1a2736);
+}
+#preview .community-head > img {
+  height: 219px;
+  width: 146px;
+  object-fit: cover;
+}
+.community-info {
+  padding: 18px 10px;
+}
+.community-info h1 {
+  display: block;
+  color: #f2f5f7;
+  font:
+    500 25px/1.3 "Segoe UI",
+    sans-serif;
+  height: auto;
+}
+.community-info p {
+  font-size: 14px;
+  margin: 8px 0;
+}
+.community-info small {
+  color: #acb7bf;
+}
+.community-sidebar svg:not([width]) {
+  max-width: 80px;
+  max-height: 66px;
+  opacity: 0.6;
+}
+.community-sidebar div {
+  max-width: 100%;
+}
+.feed-sample [data-part="art"] {
+  height: 100%;
+  padding: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  display: grid;
+}
+.feed-sample [data-part="art"] .placeholder {
+  height: 100%;
+  width: 100%;
+  padding: 4px;
+}
+.news-layout {
+  align-items: start;
+}
+.community-sidebar {
+  height: calc(100vh - 104px) !important;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.news-popup button.placeholder {
+  line-height: 1.35;
+}
+.sample-ach [data-part="description"] {
+  display: block;
+}
+.sample-ach [data-heading] {
+  position: relative;
+}
+
+.game_meta_data .linkbar {
+  display: block;
+  margin: 4px 0;
+  padding: 7px 10px;
+  color: #67c1f5;
+  background: rgba(103, 193, 245, 0.11);
+  font:
+    14px Arial,
+    sans-serif;
+  text-decoration: none;
+}
+.game_meta_data a.linkbar:hover {
+  color: white;
+  background: #417a9b;
+}
+.purchase-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #151b21;
+  padding: 4px 4px 4px 12px;
+  color: #fff;
+}
+.purchase-actions del {
+  color: #8796a3;
+}
+.purchase-actions .discount_pct {
+  color: #beee11;
+  background: #4c6b22;
+  padding: 4px;
+}
+.featured-sample > [data-part="main_capsule"] + div {
+  width: 30%;
+  padding: 14px 18px;
+  background: linear-gradient(125deg, #253649, #172331);
+}
+.featured-sample .snap-featured4,
+.featured-sample [data-part="app_name"],
+.featured-sample [data-part="reason"],
+.featured-sample [data-part="discount_block"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.featured-sample [data-part="reason"] {
+  padding: 0;
+  display: flex;
+  flex-flow: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  color: #c7d5e0;
+}
+.featured-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.featured-tags .app_tag {
+  font:
+    12px Arial,
+    sans-serif;
+  color: #a5cadf;
+  background: #35495a;
+  padding: 4px 7px;
+  border-radius: 2px;
+}
+.platform-win {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background: url("steam/icon_platform_win.svg") center/contain no-repeat;
+  opacity: 0.75;
+}
+.carousel-thumbs {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px;
+}
+.carousel-dot {
+  width: 16px;
+  height: 9px;
+  background: #415569;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.carousel-dot.active {
+  background: #8195a9;
+}
+.search-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 878px) minmax(190px, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.search-main {
+  min-width: 0;
+}
+.search-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  background: #101a25;
+  padding: 8px;
+}
+.search-controls input,
+.ach-search {
+  border: 1px solid #42566b;
+  color: #dce6ef;
+  background: #162531;
+  padding: 5px 8px;
+  font:
+    14px Arial,
+    sans-serif;
+}
+.search-controls button {
+  background: #35556c;
+  border: 0;
+  color: #bde2f8;
+}
+.search-controls small {
+  margin-left: auto;
+  color: #8d9cad;
+}
+.discovery .sample-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 45px;
+  min-height: 45px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  overflow: hidden;
+}
+.discovery .sample-search .small-cover,
+.discovery .sample-search [data-part="search_capsule"] {
+  display: block;
+  width: 120px;
+  height: 45px;
+  object-fit: cover;
+}
+.sample-search .snap-search3 {
+  display: grid;
+  height: 43px;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 22%) 12%;
+  grid-template-rows: 24px 17px;
+  align-content: center;
+}
+.sample-search .snap-search4 {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+}
+.sample-search .snap-search6 {
+  grid-column: 1;
+  grid-row: 2;
+}
+.sample-search .snap-search8 {
+  grid-column: 2;
+  grid-row: 1/3;
+  align-self: center;
+  width: auto;
+}
+.sample-search .snap-search9,
+.sample-search .snap-search10 {
+  display: none;
+}
+.study-results .sample-search {
+  text-decoration: none;
+  margin-bottom: 3px;
+  cursor: pointer;
+}
+.study-results .sample-search[hidden] {
+  display: none;
+}
+.study-results .snap-search3 {
+  grid-template-columns:
+    minmax(120px, 1fr) minmax(80px, 18%) minmax(68px, 14%)
+    minmax(104px, 17%);
+  flex: 1;
+}
+.study-results .snap-search9,
+.study-results .snap-search10 {
+  display: block;
+  grid-row: 1/3;
+  align-self: center;
+  width: auto;
+  min-width: 0;
+}
+.study-results .snap-search9 {
+  grid-column: 3;
+  color: #85b9d5;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.study-results .snap-search10 {
+  grid-column: 4;
+  color: #d8e0e7;
+  text-align: right;
+  padding-right: 10px;
+}
+.study-store .study-back {
+  background: none;
+  padding: 0;
+  border: 0;
+  color: #a9bdcc;
+  font: inherit;
+}
+.study-store .study-back:hover {
+  color: #fff;
+}
+.study-store .study-fact {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 2px 0;
+  color: #9fc3db;
+}
+.study-store .study-fact small {
+  width: 30%;
+  flex-shrink: 0;
+  color: #8f98a0;
+}
+.study-store .glance_tags {
+  margin-top: 12px;
+}
+.study-store .middle_page {
+  margin-top: 24px;
+}
+.study-store .study-purchase {
+  background: linear-gradient(100deg, #344654, #526675);
+  color: white;
+  padding: 18px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.study-store .study-purchase strong {
+  font-size: 21px;
+  font-weight: 400;
+}
+.study-store .study-purchase span {
+  background: #10161d;
+  padding: 6px 12px;
+}
+.study-store .study-feature {
+  padding: 4px 8px;
+  margin-bottom: 2px;
+  color: #9ac6e4;
+  background: #1b2e3c;
+}
+.study-results .snap-search11,
+.study-results .snap-search12 {
+  width: auto;
+  display: block;
+}
+.study-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.study-price del {
+  color: #acb4ba;
+  font-size: 10px;
+}
+.study-discount {
+  background: #4c6b22;
+  color: #beee11;
+  padding: 2px 3px;
+  font-weight: 500;
+}
+.study-platform-mac {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background: url("steam/icon_platform_mac.svg") center/contain no-repeat;
+}
+.study-store .game_area_description img {
+  max-width: 100%;
+  height: auto;
+}
+.search-sidebar {
+  background: #182431;
+  border: 1px solid #344353;
+  padding-bottom: 12px;
+}
+.search-sidebar .steam-heading {
+  font-size: 13px;
+  background: #34475b;
+  padding: 8px;
+  margin: 0;
+}
+.search-sidebar p {
+  text-align: center;
+  color: #a6b5c1;
+  padding: 5px;
+}
+.price-track {
+  height: 4px;
+  margin: 16px 17px 7px;
+  background: #61b7ed;
+  border-radius: 3px;
+}
+.price-track i {
+  float: right;
+  background: #b4e4ff;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-top: -4px;
+}
+.filter-check {
+  display: block;
+  width: 100%;
+  padding: 4px 10px;
+  text-align: left;
+  border: 0;
+  background: none;
+  color: #9eaebc;
+  font:
+    13px Arial,
+    sans-serif;
+  cursor: pointer;
+}
+.filter-check:before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #81909a;
+  margin-right: 7px;
+}
+.filter-check.selected {
+  background: #397291;
+  color: white;
+}
+.filter-check.selected:before {
+  background: #8ed7ff;
+}
+.home-offers {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.deal-capsule {
+  max-width: 66%;
+  background: #284157;
+}
+.deal-capsule img {
+  width: 100%;
+  display: block;
+}
+.deal-capsule small {
+  display: block;
+  padding: 7px 10px;
+  text-align: right;
+  color: #c6d4df;
+}
+.library-hero .hero-fade {
+  inset: auto 0 0;
+  height: 20%;
+  overflow: hidden;
+  background: none;
+  backdrop-filter: none;
+  mask-image: linear-gradient(transparent, #000 78%);
+}
+.reflected-art {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 500%;
+  object-fit: cover;
+  filter: blur(18px) brightness(0.65);
+  transform: scale(1.06);
+  transform-origin: bottom;
+}
+.library-content .play-bar {
+  background: linear-gradient(105deg, #333940, #292e36);
+  gap: clamp(12px, 2vw, 36px);
+  min-height: 76px;
+  box-sizing: border-box;
+}
+.play-split {
+  display: flex;
+  gap: 2px;
+  align-items: stretch;
+}
+.play-split .play,
+.play-arrow {
+  display: grid;
+  place-content: center;
+  padding: 0 16px;
+  height: 43px;
+  background: linear-gradient(90deg, #61ac44, #39965d);
+  color: #fff;
+  text-transform: uppercase;
+  box-sizing: border-box;
+}
+.play-split .play {
+  border-radius: 3px 0 0 3px;
+  min-width: 140px;
+}
+.play-arrow {
+  border-radius: 0 3px 3px 0;
+  padding: 0 8px;
+  background: #39965d;
+}
+.stat-unit {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.stat-unit svg {
+  width: 24px;
+  height: 24px;
+  stroke: #8e969f;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.play-stat {
+  color: #c5cbd1;
+}
+.lib-progress {
+  width: 74px;
+  height: 4px;
+  background: #1c2028;
+  margin-top: 3px;
+  border-radius: 2px;
+}
+.library-content .client-links {
+  margin: 0;
+  padding: 7px 19px;
+  gap: 0;
+  background: linear-gradient(90deg, #3c4147cc, #30373cb3);
+  box-shadow: inset 0 1px #ffffff10;
+}
+.client-links a,
+.client-links button {
+  font:
+    13px Arial,
+    sans-serif;
+  padding: 5px 16px;
+  color: #c2c7cc;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+}
+.client-links a:hover,
+.client-links button:hover {
+  background: #ffffff0c;
+  color: #fff;
+}
+.news-popup-canvas {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: #181d24;
+}
+.news-popup-canvas .news-popup {
+  width: min(500px, 90%);
+  margin: 0;
+}
+.ach-banner {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: #202e3c;
+  padding: 0 0 24px;
+}
+.ach-backdrop {
+  z-index: -1;
+  position: absolute;
+  inset: -35px;
+  width: calc(100% + 70px);
+  height: calc(100% + 70px);
+  object-fit: cover;
+  filter: blur(35px) saturate(0.37) brightness(0.48);
+  opacity: 0.62;
+}
+.ach-banner-content,
+.achievements-page {
+  box-sizing: border-box;
+  width: min(1184px, 96%);
+  margin: auto;
+}
+.ach-banner-content {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.ach-capsule {
+  width: 146px;
+  height: 219px;
+  object-fit: cover;
+}
+.ach-summary {
+  flex: 1;
+  min-width: 0;
+}
+.ach-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 86px;
+}
+.ach-title h1 {
+  color: #fff;
+  font:
+    600 24px Arial,
+    sans-serif;
+}
+.community-store-link {
+  background: linear-gradient(95deg, #06bfff, #287bfa);
+  color: white;
+  border: 0;
+  border-radius: 2px;
+  padding: 8px 15px;
+  font-size: 14px;
+}
+.ach-stat-card {
+  display: grid;
+  gap: 8px;
+  padding: 20px 24px;
+  background: #121922b8;
+  color: #e6ecf1;
+}
+.ach-stat-card small {
+  color: #9eaab7;
+}
+.achievements-page {
+  padding: 0 0 48px;
+}
+.achievement-filters {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  height: 81px;
+  padding: 0;
+  border: 0;
+}
+.global-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #dbe2e8;
+  font-size: 12px;
+}
+.global-switch {
+  width: 38px;
+  height: 20px;
+  background: #38444d;
+  border: 0;
+  border-radius: 12px;
+  position: relative;
+  cursor: pointer;
+}
+.global-switch:after {
+  content: "";
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  top: 1.5px;
+  left: 2px;
+  background: #fff;
+}
+.global-switch[aria-checked="true"] {
+  background: #1a9fff;
+}
+.global-switch[aria-checked="true"]:after {
+  left: 19px;
+}
+.filter-collection {
+  margin-left: auto;
+  color: #ccd4dc;
+}
+.ach-search {
+  background: #0d141c;
+  color: #d9e0e8;
+  border: 1px solid #344250;
+  width: 205px;
+  height: 34px;
+}
+.achievement-group {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  padding: 11px 15px;
+  background: linear-gradient(100deg, #365b92, #304269);
+  color: white;
+  font-size: 15px;
+  cursor: pointer;
+}
+.achievement-group:after {
+  content: "⌄";
+  float: right;
+}
+.achievement-rows {
+  padding: 12px 16px;
+  background: #171e26;
+}
+.community-ach-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 6px;
+  min-height: 64px;
+  border-bottom: 1px solid #ffffff0d;
+  color: #d8e0e7;
+}
+.community-ach-row > img,
+.community-ach-row > .placeholder {
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  padding: 2px;
+  object-fit: cover;
+  font-size: 10px;
+}
+.ach-copy {
+  flex: 1;
+  min-width: 0;
+}
+.ach-copy strong,
+.ach-copy span {
+  display: block;
+}
+.ach-copy strong {
+  color: white;
+  font-size: 15px;
+}
+.ach-copy span {
+  color: #abb7c2;
+  margin-top: 4px;
+}
+.global-rate {
+  width: 110px;
+  text-align: right;
+}
+.ach-progress i {
+  display: block;
+  height: 100%;
+  background: #65b6e7;
+}
+#preview [hidden] {
+  display: none !important;
+}
+
+.official-head .steam-account-bar,
+.official-head .steam-install,
+.official-head .steam-install > div {
+  width: auto;
+  white-space: nowrap;
+  box-sizing: content-box;
+}
+.official-head .community-active {
+  color: #1a9fff;
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+}
+.official-head .community-inactive {
+  color: #dcdedf;
+  text-decoration: none;
+}
+.search-query {
+  padding: 12px 0 32px;
+}
+.search-query span {
+  font-size: 13px;
+  padding: 5px 10px;
+  background: #142332;
+  color: #87c7e8;
+}
+.taptap-store {
+  max-width: 1000px;
+  margin: auto;
+  padding: 30px;
+  overflow-wrap: anywhere;
+}
+.taptap-store img {
+  max-width: 100%;
+  max-height: 380px;
+  object-fit: contain;
+}
+.taptap-store p {
+  white-space: pre-wrap;
+  margin: 12px 0;
+}

@@ -1,4 +1,4 @@
-/* Unified v2-styled multi-project switcher injected seamlessly into both 60188 and 60189 workbenches. */
+/* Native v2-styled multi-project switcher attached to .brand in Jupiter Game Studio. */
 
 const pendingPicks = new Map();
 
@@ -6,16 +6,6 @@ function applyHostTheme(theme) {
   if (theme === "light" || theme === "dark") {
     document.documentElement.dataset.theme = theme;
   }
-}
-
-const initialParams = new URLSearchParams(location.search);
-if (initialParams.get("theme")) {
-  applyHostTheme(initialParams.get("theme"));
-}
-
-// Auto-collapse sidebar inside narrow Cindy right-sidebar unless user explicitly saved a preference
-if (window.parent !== window && window.innerWidth < 860 && localStorage.getItem("wb-collapsed") === null) {
-  document.body.classList.add("collapsed");
 }
 
 window.addEventListener("message", (event) => {
@@ -47,14 +37,6 @@ function pickFolderFromHost(title) {
   });
 }
 
-function notifyParentSwitch() {
-  if (window.parent !== window) {
-    window.parent.postMessage({ type: "studio:reload-active" }, "*");
-  } else {
-    location.reload();
-  }
-}
-
 async function studioApi(path, body) {
   const opts =
     body === undefined
@@ -68,6 +50,11 @@ async function studioApi(path, body) {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
   return json;
+}
+
+function reloadStudio() {
+  location.hash = "";
+  location.reload();
 }
 
 function injectStyles() {
@@ -386,9 +373,9 @@ async function openProjectDialog(existing) {
     hints.replaceChildren();
     if (!caps) return;
     const tags = [];
-    if (caps.hasTasks) tags.push("tasks.md 任务看板");
+    if (caps.hasTasks) tags.push("Task 看板 (tasks.md)");
+    if (caps.hasPublishing) tags.push("Publishing 发行预览");
     if (caps.canonicalRegistryPath) tags.push("真源资产清单");
-    if (caps.workbenchConfig) tags.push("项目自带工作台 (" + caps.workbenchConfig.source + ")");
     for (const txt of tags) {
       const p = document.createElement("span");
       p.className = "jgs-pill";
@@ -428,7 +415,7 @@ async function openProjectDialog(existing) {
       try {
         await studioApi("projects/remove", { id: existing.id });
         backdrop.remove();
-        notifyParentSwitch();
+        reloadStudio();
       } catch (e) {
         errEl.textContent = e.message;
       }
@@ -471,7 +458,7 @@ async function openProjectDialog(existing) {
         });
       }
       backdrop.remove();
-      notifyParentSwitch();
+      reloadStudio();
     } catch (e) {
       errEl.textContent = e.message;
     } finally {
@@ -513,7 +500,7 @@ async function openProjectMenu(anchor) {
       closeSwitcherMenu();
       if (proj.id === activeId) return;
       await studioApi("projects/active", { id: proj.id });
-      notifyParentSwitch();
+      reloadStudio();
     };
     menuEl.append(item);
   }

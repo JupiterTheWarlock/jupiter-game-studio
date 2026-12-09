@@ -3,10 +3,10 @@
   "minCindyVersion": "0.1.170",
   "id": "jupiter-game-studio",
   "name": "Jupiter Game Studio",
-  "description": "Universal multi-project local studio workbench in Cindy's sidebar: register project folders and inspect tasks, docs, canonical assets, and project workbenches.",
-  "whenToUse": "When the user wants to open the local studio workbench, register or switch local projects, or inspect tasks.md boards, project folders, canonical asset registries, or embedded project workbenches.",
-  "version": "2.0.0",
-  "releaseNotes": "Replace wrapper shell with the authentic v2 cold-dark/light workbench UI, zero-wrapper direct proxy to project workbenches with native top-left brand project switcher, and unified v2 Task/Folders/SSOT modules.",
+  "description": "Universal multi-project game studio workbench in Cindy's sidebar: register local projects and inspect Task boards, 1:1 Steam/TapTap Publishing previews, canonical asset registries, and project folders.",
+  "whenToUse": "When the user wants to open the local studio workbench, register or switch local projects, or inspect tasks.md boards, Steam/TapTap publishing assets and previews, canonical asset registries, or project folders.",
+  "version": "3.0.1",
+  "releaseNotes": "Deduplicate loop-XX-{gif,mp4,webm} slots when extracting store description loop images.",
   "entry": "main.js",
   "command": "studio",
   "launch": "on-demand",
@@ -21,8 +21,7 @@
   },
   "network": {
     "hosts": [
-      "http://127.0.0.1:60188",
-      "http://127.0.0.1:60189"
+      "http://127.0.0.1:60188"
     ]
   },
   "node": {
@@ -112,8 +111,7 @@
               "http://127.0.0.1:60188"
             ],
             "frameDomains": [
-              "http://127.0.0.1:60188",
-              "http://127.0.0.1:60189"
+              "http://127.0.0.1:60188"
             ],
             "resourceDomains": []
           }

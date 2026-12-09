@@ -1,7 +1,7 @@
 {
   "name": "Jupiter Game Studio",
-  "description": "Universal multi-project local studio workbench in Cindy's sidebar: register project folders and inspect tasks, docs, canonical assets, and project workbenches.",
-  "whenToUse": "When the user wants to open the local studio workbench, register or switch local projects, or inspect tasks.md boards, project folders, canonical asset registries, or embedded project workbenches.",
+  "description": "Universal multi-project game studio workbench in Cindy's sidebar: register local projects and inspect Task boards, 1:1 Steam/TapTap Publishing previews, canonical asset registries, and project folders.",
+  "whenToUse": "When the user wants to open the local studio workbench, register or switch local projects, or inspect tasks.md boards, Steam/TapTap publishing assets and previews, canonical asset registries, or project folders.",
   "tools": {
     "studio_status": {
       "description": "Ensure the local Jupiter Game Studio workbench server is running and return its URL and registered projects."

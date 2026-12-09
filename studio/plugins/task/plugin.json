@@ -1,0 +1,7 @@
+{
+  "label": "Task",
+  "order": 10,
+  "entry": "view.js",
+  "icon": "board",
+  "badge": true
+}

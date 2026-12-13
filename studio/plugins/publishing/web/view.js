@@ -94,6 +94,8 @@ export async function mount({ toolbar, workspace }) {
     query = "",
     device = "desktop",
     filter = "",
+    utmFilter = "",
+    customSource = "",
     chosen = "store-header",
     model,
     frame,
@@ -238,13 +240,34 @@ export async function mount({ toolbar, workspace }) {
     panel.showPopover();
     panel.style.left = Math.max(4, Math.min(rect.left, innerWidth - panel.offsetWidth - 4)) + "px";
   }
+  const cleanUtmSource = (raw) =>
+    String(raw || "")
+      .trim()
+      .replace(/[^A-Za-z0-9$_.!*(),%'-]/g, "");
+  const steamAppId = () =>
+    target === "demo"
+      ? model?.target?.appid || pt.demo?.appid || pt.main?.appid || ""
+      : target === "main"
+        ? model?.target?.appid || pt.main?.appid || ""
+        : pt.main?.appid || model?.target?.appid || "";
+  const buildUtmUrl = (source) =>
+    `https://store.steampowered.com/app/${steamAppId()}?utm_source=${source}`;
   function controls() {
     toolbar.replaceChildren(
-      segmented({ preview: "玩家视角", list: "物料" }, mode, (v) => {
-        mode = v;
-        controls();
-        paint();
-      }),
+      segmented(
+        { preview: "玩家视角", list: "物料", utm: "渠道 UTM" },
+        mode,
+        (v) => {
+          mode = v;
+          if (mode === "utm" && target === "taptap" && targets.main) {
+            target = "main";
+            controls();
+            return render();
+          }
+          controls();
+          paint();
+        },
+      ),
       el("div", null, "grow"),
     );
     if (mode === "list") {
@@ -258,10 +281,46 @@ export async function mount({ toolbar, workspace }) {
       };
       toolbar.append(searchBox(search));
     }
+    if (mode === "utm") {
+      const search = el("input");
+      search.type = "search";
+      search.placeholder = "搜索渠道";
+      search.setAttribute("aria-label", "搜索渠道");
+      search.value = utmFilter;
+      search.oninput = () => {
+        utmFilter = search.value;
+        paintUtm();
+      };
+      toolbar.append(
+        searchBox(search),
+        button(
+          "复制全部",
+          async () => {
+            const list = (model?.metadata?.utmChannels || []).filter(
+              (c) => c.source,
+            );
+            if (!list.length) return;
+            const text = list
+              .map((c) => `${c.label}: ${buildUtmUrl(c.source)}`)
+              .join("\n");
+            await navigator.clipboard.writeText(text);
+            notify(`已复制 ${list.length} 条渠道 UTM`);
+          },
+          "minor",
+        ),
+      );
+    }
+    const steamOnly = Object.fromEntries(
+      Object.entries(targets).filter(([k]) => k !== "taptap"),
+    );
+    const pickerTargets =
+      mode === "utm" && Object.keys(steamOnly).length ? steamOnly : targets;
     toolbar.append(
       picker(
-        targets,
-        target,
+        pickerTargets,
+        target === "taptap" && mode === "utm" && pickerTargets.main
+          ? "main"
+          : target,
         (v) => {
           target = v;
           simulation.capsuleFlag = "none";
@@ -275,7 +334,7 @@ export async function mount({ toolbar, workspace }) {
         "发行目标",
       ),
     );
-    if (target !== "taptap")
+    if (target !== "taptap" && mode !== "utm")
       toolbar.append(
         picker(
           langs,
@@ -655,8 +714,106 @@ export async function mount({ toolbar, workspace }) {
     stopSize = sizePreview(stage, frame, device);
     frame.src = url().href;
   }
+  function copyUtmText(text, btn) {
+    navigator.clipboard.writeText(text).then(
+      () => {
+        if (btn) {
+          const prev = btn.textContent;
+          btn.textContent = "已复制";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove("copied");
+          }, 1200);
+        }
+      },
+      (err) => notify(err.message),
+    );
+  }
+  function paintUtm() {
+    if (!model) return;
+    stopSize?.();
+    frame = null;
+    const wrap = el("div", null, "utm-wrap"),
+      list = el("div", null, "utm-list");
+    const q = utmFilter.trim().toLowerCase();
+    const channels = (model.metadata?.utmChannels || []).filter(
+      (c) =>
+        c.source &&
+        `${c.label} ${c.source} ${c.account || ""}`.toLowerCase().includes(q),
+    );
+    for (const c of channels) {
+      const href = buildUtmUrl(c.source);
+      const row = el("div", null, "utm-row");
+      row.dataset.utm = c.source;
+      const who = el("div", null, "utm-who");
+      who.append(el("b", c.label));
+      if (c.account) who.append(el("span", c.account, "utm-acct"));
+      const src = el("code", c.source, "utm-src mono");
+      const link = el("code", href, "utm-url mono");
+      link.title = href;
+      const copyBtn = button(
+        "复制",
+        () => copyUtmText(href, copyBtn),
+        "utm-copy",
+      );
+      link.onclick = () => copyUtmText(href, copyBtn);
+      row.append(who, src, link, copyBtn);
+      list.append(row);
+    }
+    if (!q) {
+      const customRow = el("div", null, "utm-row utm-custom");
+      const input = el("input", null, "utm-input mono");
+      input.type = "text";
+      input.placeholder = "自定义 source";
+      input.setAttribute("aria-label", "自定义 utm_source");
+      input.value = customSource;
+      const cleaned = () => cleanUtmSource(customSource);
+      const link = el(
+        "code",
+        buildUtmUrl(cleaned() || "<source>"),
+        "utm-url mono",
+      );
+      const copyBtn = button(
+        "复制",
+        () => {
+          const s = cleaned();
+          if (!s) return input.focus();
+          copyUtmText(buildUtmUrl(s), copyBtn);
+        },
+        "utm-copy",
+      );
+      const syncCustom = () => {
+        const s = cleaned();
+        link.textContent = buildUtmUrl(s || "<source>");
+        link.classList.toggle("is-placeholder", !s);
+        copyBtn.disabled = !s;
+      };
+      input.oninput = () => {
+        customSource = input.value;
+        syncCustom();
+      };
+      input.onkeydown = (e) => {
+        if (e.key === "Enter" && cleaned()) {
+          e.preventDefault();
+          copyUtmText(buildUtmUrl(cleaned()), copyBtn);
+        }
+      };
+      link.onclick = () => {
+        const s = cleaned();
+        if (s) copyUtmText(buildUtmUrl(s), copyBtn);
+        else input.focus();
+      };
+      syncCustom();
+      customRow.append(input, link, copyBtn);
+      list.append(customRow);
+    }
+    wrap.append(list);
+    workspace.replaceChildren(wrap);
+  }
   function paint() {
     if (mode === "list") paintList();
+    else if (mode === "utm") paintUtm();
     else paintPreview();
   }
   async function render() {

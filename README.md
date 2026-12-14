@@ -11,7 +11,7 @@ Register any local project folder (persisted per machine in `~/.jupiter-game-stu
 | Module | Project Path Convention | Capabilities |
 | --- | --- | --- |
 | **Task** | `tasks.md/todo/` & `tasks.md/done/` | Kanban & list views, drag-and-drop status changes, archive validation, checklist toggling, Markdown editor, conflict-safe atomic writes, linked media previews |
-| **Publishing** | `Docs/Shared/Publishing/publishing-manifest.json` | 14-locale 1:1 Steam Store / Discover / Search / Library / Events / Achievements previews, TapTap preview, asset grid & inspector, slot SHA-256 / SHA-1 checks, standalone browser preview (`O`), optional `Docs/Shared/Publishing/benchmarks/<lang>.json` competitor comparisons |
+| **Publishing** | `Docs/Shared/Publishing/publishing-manifest.json` | Split into **Steam** (14-locale 1:1 player previews, competitor search, asset grid & SHA-256/SHA-1 inspector, standalone preview `O`), **TapTap** (supports disabled state or active previews/assets), and **Social Media** (outreach posts copy deck, promotional video inspector, and Steam UTM link distribution) |
 | **Folders** | Any registered subfolders (e.g. `Docs`, `Experiments`) | Tree browser, filename filter, Markdown / image / video / audio / JSON inspection, reveal & open |
 | **SSOT Drawer** | `Docs/Shared/canonical-registry.json` or `.workbench/canonical-registry.json` | Bottom-left status dot & slide-out canonical asset hash verification drawer |
 

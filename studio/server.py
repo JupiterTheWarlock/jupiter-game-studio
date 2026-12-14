@@ -70,6 +70,7 @@ def read_publishing_targets(root: Path) -> dict | None:
                     "appid": val.get("appid"),
                     "state": val.get("state"),
                     "label": val.get("label"),
+                    "enabled": val.get("enabled", True) is not False,
                 }
                 for key, val in targets.items()
                 if isinstance(val, dict)

@@ -1,4 +1,4 @@
-"""Read the locked publishing slots. This module has no remote or upload API."""
+"""Read the locked publishing slots and social outreach materials. This module has no remote or upload API."""
 
 import hashlib
 import html
@@ -6,7 +6,6 @@ import json
 import os
 import re
 import struct
-import sys
 import tempfile
 import webbrowser
 from functools import lru_cache
@@ -209,6 +208,152 @@ def asset_health(slot):
     )
 
 
+def social_video_health(slot):
+    if not slot.get("path") or slot["status"] == "文件缺失":
+        return "missing"
+    return (
+        "ok"
+        if slot["status"] in {"已对齐公开页", "已对齐草稿", "回执一致", "基线一致", "文件存在"}
+        else "warn"
+    )
+
+
+def _targets_summary(manifest):
+    return {
+        key: {
+            "appid": val.get("appid"),
+            "state": val.get("state"),
+            "label": val.get("label"),
+            "enabled": val.get("enabled", True) is not False,
+        }
+        for key, val in (manifest.get("targets") or {}).items()
+        if isinstance(val, dict)
+    }
+
+
+def _slice_markdown_section(document, heading_prefix):
+    if not heading_prefix:
+        return document
+    needle = heading_prefix.strip()
+    lines = document.splitlines()
+    start_idx = None
+    level = 0
+    in_fence = False
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if stripped.startswith(needle):
+            m = re.match(r"^(#+)\s+", stripped)
+            level = len(m.group(1)) if m else 0
+            start_idx = idx + 1
+            break
+    if start_idx is None:
+        return ""
+    collected = []
+    in_fence = False
+    for line in lines[start_idx:]:
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            collected.append(line)
+            continue
+        if not in_fence and level > 0:
+            m = re.match(r"^(#+)\s+", stripped)
+            if m and len(m.group(1)) <= level:
+                break
+        collected.append(line)
+    return "\n".join(collected).strip()
+
+
+def _extract_fenced_blocks(section_text):
+    return [
+        m.strip()
+        for m in re.findall(
+            r"(?ms)^```[^\n]*\n(.*?)^```[ \t]*$", section_text or ""
+        )
+    ]
+
+
+def resolve_social(board, manifest):
+    meta = manifest.get("metadata") or {}
+    social = meta.get("social") or manifest.get("social") or {}
+    utm_channels = social.get("utmChannels") or meta.get("utmChannels") or []
+    base = Path(board.root).resolve()
+    doc_cache = {}
+
+    def read_doc(rel):
+        if rel in doc_cache:
+            return doc_cache[rel]
+        target = (base / rel).resolve()
+        if not target.is_relative_to(base) or not target.is_file():
+            doc_cache[rel] = None
+        else:
+            doc_cache[rel] = target.read_text("utf-8-sig")
+        return doc_cache[rel]
+
+    posts = []
+    for raw_post in social.get("posts") or []:
+        if not isinstance(raw_post, dict):
+            continue
+        post = dict(raw_post)
+        body = post.get("body")
+        reply = post.get("reply")
+        rel_path = post.get("path")
+        if isinstance(rel_path, str) and rel_path:
+            doc = read_doc(rel_path)
+            if doc is None:
+                post["fileStatus"] = "文件缺失"
+            else:
+                post["fileStatus"] = "文件存在"
+                section_text = _slice_markdown_section(doc, post.get("section"))
+                blocks = _extract_fenced_blocks(section_text)
+                roles = post.get("blockRoles") or ["body", "reply"]
+                for idx, role in enumerate(roles):
+                    if idx < len(blocks):
+                        if role == "body" and body is None:
+                            body = blocks[idx]
+                        elif role == "reply" and reply is None:
+                            reply = blocks[idx]
+                if body is None and reply is None and not blocks and section_text:
+                    body = section_text
+        post["body"] = body or ""
+        post["reply"] = reply or ""
+        if isinstance(post.get("video"), str) and post["video"]:
+            v_checked = check_slot(board.root, {"path": post["video"]})
+            v_checked["health"] = social_video_health(v_checked)
+            post["videoInfo"] = v_checked
+        if isinstance(post.get("cover"), str) and post["cover"]:
+            c_checked = check_slot(board.root, {"path": post["cover"]})
+            c_checked["health"] = social_video_health(c_checked)
+            post["coverInfo"] = c_checked
+        posts.append(post)
+
+    videos = []
+    for raw_vid in social.get("videos") or []:
+        if not isinstance(raw_vid, dict):
+            continue
+        checked = check_slot(board.root, raw_vid)
+        checked["key"] = checked.get("id") or checked.get("key") or checked.get("path", "")
+        checked["health"] = social_video_health(checked)
+        if isinstance(raw_vid.get("cover"), str) and raw_vid["cover"]:
+            c_checked = check_slot(board.root, {"path": raw_vid["cover"]})
+            c_checked["health"] = social_video_health(c_checked)
+            checked["coverInfo"] = c_checked
+        videos.append(checked)
+
+    return {
+        "targets": _targets_summary(manifest),
+        "community": meta.get("community") or {},
+        "posts": posts,
+        "videos": videos,
+        "utmChannels": utm_channels,
+    }
+
+
 def preview_snapshot(board, query, payload):
     # A default browser may use a different profile from the embedded workbench.
     project = hashlib.sha256(str(board.root).encode()).hexdigest()[:16]
@@ -315,8 +460,15 @@ def request(board, route, query, payload):
         if not manifest_path.exists():
             return {"state": "missing"}
         manifest = json.loads(manifest_path.read_text("utf-8"))
+        enabled = {
+            k
+            for k, v in _targets_summary(manifest).items()
+            if v.get("enabled", True)
+        }
         states = {
-            asset_health(check_slot(board.root, slot)) for slot in manifest["slots"]
+            asset_health(check_slot(board.root, slot))
+            for slot in manifest["slots"]
+            if slot.get("target") in enabled
         }
         return {
             "state": "missing"
@@ -325,6 +477,9 @@ def request(board, route, query, payload):
             if "warn" in states
             else "ok"
         }
+    if route == "social" and payload is None:
+        manifest = json.loads(board.file(MANIFEST).read_text("utf-8"))
+        return resolve_social(board, manifest)
     if route == "replacement" and payload is not None:
         path = board.file(payload.get("path"))
         if path.suffix.lower() not in {
@@ -374,6 +529,7 @@ def request(board, route, query, payload):
         "slots": chosen,
         "metadata": manifest["metadata"],
         "target": manifest["targets"][target],
+        "targets": _targets_summary(manifest),
     }
     for slot in chosen:
         if (
@@ -426,14 +582,18 @@ def request(board, route, query, payload):
                 source["status"] = "公开正文有差异"
         if len(short) > 300:
             source["status"] = "字数超限"
-    if target != "taptap":
-        ledger = board.file(manifest["metadata"]["source"]).read_text("utf-8")
-        result["tags"] = [
-            {"id": tag, "zh": zh.strip(), "en": en.strip()}
-            for tag, zh, en in re.findall(
-                r"^\| \d+ \| .(\d+). \| ([^|]+) \| ([^|]+) \|", ledger, re.MULTILINE
-            )
-        ]
+    if target != "taptap" and manifest["metadata"].get("source"):
+        ledger_path = (Path(board.root).resolve() / manifest["metadata"]["source"]).resolve()
+        if ledger_path.is_relative_to(Path(board.root).resolve()) and ledger_path.is_file():
+            ledger = ledger_path.read_text("utf-8")
+            result["tags"] = [
+                {"id": tag, "zh": zh.strip(), "en": en.strip()}
+                for tag, zh, en in re.findall(
+                    r"^\| \d+ \| .(\d+). \| ([^|]+) \| ([^|]+) \|", ledger, re.MULTILINE
+                )
+            ]
+        else:
+            result["tags"] = []
     for item in chosen:
         item["health"] = asset_health(item)
     return result

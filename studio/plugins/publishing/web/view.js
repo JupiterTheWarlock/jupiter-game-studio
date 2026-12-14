@@ -14,6 +14,7 @@ import {
   fullPath,
   settings,
 } from "/ui.js";
+
 const langs = {
   schinese: "简体中文",
   english: "English",
@@ -30,23 +31,14 @@ const langs = {
   turkish: "Türkçe",
   thai: "ไทย",
 };
+
 const pt = settings.publishingTargets || {};
-const targetLabel = (key, base) => {
-  const info = pt[key];
-  if (info?.label) return info.label;
-  return info?.appid ? `${base} · ${info.appid}` : base;
-};
-const targets = {};
-if (!Object.keys(pt).length || pt.main) targets.main = targetLabel("main", "主游戏");
-if (!Object.keys(pt).length || pt.demo) targets.demo = targetLabel("demo", "Demo");
-if (!Object.keys(pt).length || pt.taptap) targets.taptap = pt.taptap?.label || "TapTap";
-for (const key of Object.keys(pt)) {
-  if (!targets[key]) targets[key] = targetLabel(key, key);
-}
+
 const css = el("link");
 css.rel = "stylesheet";
 css.href = "/plugins/publishing/publishing.css";
 document.head.append(css);
+
 const assetOrder = [
   "store-header",
   "store-small",
@@ -74,6 +66,7 @@ const pageGroups = [
   ["popup", "news", "article"],
   ["achievements", "toast"],
 ];
+
 function groupOf(s) {
   if (s.target === "taptap") return s.key === "copy" ? "文案" : "商店";
   if (s.key.startsWith("library-") || s.key === "hero") return "库";
@@ -82,42 +75,105 @@ function groupOf(s) {
   if (/^(store-|page-background|bundle|overrides)/.test(s.key)) return "商店";
   return "正文与媒体";
 }
+
+function formatBytes(bytes) {
+  if (!bytes) return "";
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function baseName(relPath) {
+  return String(relPath || "").split("/").pop() || "";
+}
+
 export async function mount({ toolbar, workspace }) {
-  let target = "main",
-    lang = "schinese",
-    mode = "preview",
-    page =
-      new URLSearchParams(location.search).get("page") === "search"
-        ? "search"
-        : "store",
+  let model = null,
+    socialModel = null;
+  const getSteamTargets = () => {
+    const src = model?.targets || socialModel?.targets || pt;
+    const keys = Object.keys(src).filter((k) => k !== "taptap");
+    if (!keys.length) return { main: "主游戏", demo: "Demo" };
+    const out = {};
+    for (const k of keys) {
+      const info = src[k];
+      if (info && info.enabled === false) continue;
+      const base = k === "main" ? "主游戏" : k === "demo" ? "Demo" : k;
+      out[k] = info?.label || (info?.appid ? `${base} · ${info.appid}` : base);
+    }
+    return out;
+  };
+  const defaultSteamTarget = Object.keys(getSteamTargets())[0] || "main";
+  const initParams = new URLSearchParams(location.search);
+  const initZone = initParams.get("zone");
+  const initSub = initParams.get("sub");
+  let zone = ["steam", "taptap", "social"].includes(initZone)
+      ? initZone
+      : "steam",
+    steamTarget = initParams.get("target") || defaultSteamTarget,
+    steamMode = initSub === "list" ? "list" : "preview",
+    taptapMode = initSub === "list" ? "list" : "preview",
+    socialMode = ["posts", "videos", "utm"].includes(initSub)
+      ? initSub
+      : "posts",
+    utmTarget = initParams.get("target") || defaultSteamTarget,
+    lang = initParams.get("lang") || "schinese",
+    page = initParams.get("page") === "search" ? "search" : "store",
     reference = "",
     query = "",
     device = "desktop",
     filter = "",
+    postFilter = "",
+    postWave = "all",
+    chosenPost = initParams.get("post") || "",
+    videoFilter = "",
+    chosenVideo = initParams.get("video") || "",
     utmFilter = "",
     customSource = "",
     chosen = "store-header",
-    model,
-    frame,
+    frame = null,
     snapshot = "",
     revision = 0,
-    stopSize,
+    socialRevision = 0,
+    stopSize = null,
     disposed = false;
+
   const simulation = { ...defaults },
     overrides = new Map();
-  const key = (s) => [target, s.language, s.key].join("/");
+
+  const activeCatalogTarget = () =>
+    zone === "taptap" ? "taptap" : steamTarget;
+
+  const activeMode = () =>
+    zone === "taptap" ? taptapMode : steamMode;
+
+  const taptapMeta = () =>
+    socialModel?.targets?.taptap ?? model?.targets?.taptap ?? pt.taptap;
+
+  const isTaptapEnabled = () => {
+    const info = taptapMeta();
+    return Boolean(info && info.enabled !== false);
+  };
+
+  const canOpenPreview = () =>
+    zone === "steam" || (zone === "taptap" && isTaptapEnabled());
+
+  const key = (s) => [activeCatalogTarget(), s.language, s.key].join("/");
+
   const url = () =>
     previewURL({
-      target,
+      target: activeCatalogTarget(),
       lang,
-      page: target === "taptap" ? "taptap" : page,
+      page: zone === "taptap" ? "taptap" : page,
       device,
       simulation,
       snapshot,
       reference,
       query,
     });
+
   async function openBrowser() {
+    if (!canOpenPreview()) return;
     const href = url().href;
     try {
       const r = await api("publishing/open-preview", { url: href });
@@ -125,6 +181,7 @@ export async function mount({ toolbar, workspace }) {
     } catch {}
     window.open(href, "_blank", "noopener");
   }
+
   function keyboard(e) {
     if (
       e.key.toLowerCase() === "o" &&
@@ -134,11 +191,13 @@ export async function mount({ toolbar, workspace }) {
       !e.repeat &&
       !e.target.closest("input,textarea,[contenteditable=true],dialog")
     ) {
+      if (!canOpenPreview()) return;
       e.preventDefault();
       openBrowser();
     }
   }
   document.addEventListener("keydown", keyboard);
+
   function simulate(trigger) {
     const panel = el("div", null, "sim-panel");
     panel.setAttribute("popover", "auto");
@@ -238,103 +297,112 @@ export async function mount({ toolbar, workspace }) {
       if (e.newState === "closed") panel.remove();
     });
     panel.showPopover();
-    panel.style.left = Math.max(4, Math.min(rect.left, innerWidth - panel.offsetWidth - 4)) + "px";
+    panel.style.left =
+      Math.max(4, Math.min(rect.left, innerWidth - panel.offsetWidth - 4)) +
+      "px";
   }
+
   const cleanUtmSource = (raw) =>
     String(raw || "")
       .trim()
       .replace(/[^A-Za-z0-9$_.!*(),%'-]/g, "");
-  const steamAppId = () =>
-    target === "demo"
-      ? model?.target?.appid || pt.demo?.appid || pt.main?.appid || ""
-      : target === "main"
-        ? model?.target?.appid || pt.main?.appid || ""
-        : pt.main?.appid || model?.target?.appid || "";
-  const buildUtmUrl = (source) =>
-    `https://store.steampowered.com/app/${steamAppId()}?utm_source=${source}`;
+
+  const appIdFor = (targetKey) => {
+    const summary = socialModel?.targets || model?.targets || pt;
+    if (targetKey === "demo")
+      return summary?.demo?.appid || pt.demo?.appid || summary?.main?.appid || "";
+    return summary?.[targetKey]?.appid || summary?.main?.appid || pt.main?.appid || "";
+  };
+
+  const buildUtmUrl = (source, forTarget = utmTarget) =>
+    `https://store.steampowered.com/app/${appIdFor(forTarget)}?utm_source=${source}`;
+
+  function copyWithFeedback(text, btn) {
+    navigator.clipboard.writeText(text).then(
+      () => {
+        if (btn) {
+          const prev = btn.textContent;
+          btn.textContent = "已复制";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove("copied");
+          }, 1200);
+        }
+      },
+      (err) => notify(err.message),
+    );
+  }
+
   function controls() {
-    toolbar.replaceChildren(
-      segmented(
-        { preview: "玩家视角", list: "物料", utm: "渠道 UTM" },
-        mode,
-        (v) => {
-          mode = v;
-          if (mode === "utm" && target === "taptap" && targets.main) {
-            target = "main";
-            controls();
-            return render();
-          }
-          controls();
+    const zoneSeg = segmented(
+      { steam: "Steam", taptap: "TapTap", social: "社媒" },
+      zone,
+      (nextZone) => {
+        if (zone === nextZone) return;
+        zone = nextZone;
+        controls();
+        if (zone === "social") return renderSocial();
+        if (zone === "taptap" && !isTaptapEnabled()) {
           paint();
-        },
-      ),
-      el("div", null, "grow"),
+          return;
+        }
+        return render();
+      },
     );
-    if (mode === "list") {
-      const search = el("input");
-      search.type = "search";
-      search.placeholder = "搜索槽位";
-      search.value = filter;
-      search.oninput = () => {
-        filter = search.value;
-        paintList();
-      };
-      toolbar.append(searchBox(search));
+    zoneSeg.classList.add("zone-seg");
+    const taptapBtn = zoneSeg.children[1];
+    if (taptapBtn && !isTaptapEnabled()) {
+      taptapBtn.classList.add("is-unenabled");
+      taptapBtn.title = "当前未启用";
     }
-    if (mode === "utm") {
-      const search = el("input");
-      search.type = "search";
-      search.placeholder = "搜索渠道";
-      search.setAttribute("aria-label", "搜索渠道");
-      search.value = utmFilter;
-      search.oninput = () => {
-        utmFilter = search.value;
-        paintUtm();
-      };
+
+    toolbar.replaceChildren(zoneSeg);
+
+    if (zone === "steam") {
       toolbar.append(
-        searchBox(search),
-        button(
-          "复制全部",
-          async () => {
-            const list = (model?.metadata?.utmChannels || []).filter(
-              (c) => c.source,
-            );
-            if (!list.length) return;
-            const text = list
-              .map((c) => `${c.label}: ${buildUtmUrl(c.source)}`)
-              .join("\n");
-            await navigator.clipboard.writeText(text);
-            notify(`已复制 ${list.length} 条渠道 UTM`);
+        segmented(
+          { preview: "玩家视角", list: "物料" },
+          steamMode,
+          (v) => {
+            steamMode = v;
+            controls();
+            paint();
           },
-          "minor",
         ),
+        el("div", null, "grow"),
       );
-    }
-    const steamOnly = Object.fromEntries(
-      Object.entries(targets).filter(([k]) => k !== "taptap"),
-    );
-    const pickerTargets =
-      mode === "utm" && Object.keys(steamOnly).length ? steamOnly : targets;
-    toolbar.append(
-      picker(
-        pickerTargets,
-        target === "taptap" && mode === "utm" && pickerTargets.main
-          ? "main"
-          : target,
-        (v) => {
-          target = v;
-          simulation.capsuleFlag = "none";
-          reference = "";
-          query = "";
-          chosen = null;
-          filter = "";
-          controls();
-          return render();
-        },
-        "发行目标",
-      ),
-    );
-    if (target !== "taptap" && mode !== "utm")
+      if (steamMode === "list") {
+        const search = el("input");
+        search.type = "search";
+        search.placeholder = "搜索槽位";
+        search.value = filter;
+        search.oninput = () => {
+          filter = search.value;
+          paintList();
+        };
+        toolbar.append(searchBox(search));
+      }
+      const currentSteamTargets = getSteamTargets();
+      if (Object.keys(currentSteamTargets).length) {
+        toolbar.append(
+          picker(
+            currentSteamTargets,
+            currentSteamTargets[steamTarget] ? steamTarget : defaultSteamTarget,
+            (v) => {
+              steamTarget = v;
+              simulation.capsuleFlag = "none";
+              reference = "";
+              query = "";
+              chosen = null;
+              filter = "";
+              controls();
+              return render();
+            },
+            "发行目标",
+          ),
+        );
+      }
       toolbar.append(
         picker(
           langs,
@@ -346,37 +414,180 @@ export async function mount({ toolbar, workspace }) {
           "商店语言",
         ),
       );
-    if (mode === "preview") {
+      if (steamMode === "preview") {
+        toolbar.append(
+          segmented({ desktop: "桌面", deck: "Deck" }, device, (v) => {
+            device = v;
+            paintPreview();
+          }),
+        );
+        if (
+          [
+            "store",
+            "search",
+            "featured",
+            "offers",
+            "hover",
+            "ranking",
+            "shelf",
+            "news",
+            "popup",
+            "article",
+            "achievements",
+            "toast",
+          ].includes(page)
+        ) {
+          const sim = button("模拟", () => simulate(sim), "picker");
+          sim.setAttribute("aria-label", "模拟");
+          toolbar.append(sim);
+        }
+      }
+      toolbar.append(iconButton("在浏览器打开 · O", "open", openBrowser));
+      return;
+    }
+
+    if (zone === "taptap") {
+      if (!isTaptapEnabled()) {
+        toolbar.append(el("div", null, "grow"));
+        return;
+      }
       toolbar.append(
-        segmented({ desktop: "桌面", deck: "Deck" }, device, (v) => {
-          device = v;
-          paintPreview();
-        }),
+        segmented(
+          { preview: "玩家视角", list: "物料" },
+          taptapMode,
+          (v) => {
+            taptapMode = v;
+            controls();
+            paint();
+          },
+        ),
+        el("div", null, "grow"),
       );
-      if (
-        target !== "taptap" &&
-        [
-          "store",
-          "search",
-          "featured",
-          "offers",
-          "hover",
-          "ranking",
-          "shelf",
-          "news",
-          "popup",
-          "article",
-          "achievements",
-          "toast",
-        ].includes(page)
-      ) {
-        const sim = button("模拟", () => simulate(sim), "picker");
-        sim.setAttribute("aria-label", "模拟");
-        toolbar.append(sim);
+      if (taptapMode === "list") {
+        const search = el("input");
+        search.type = "search";
+        search.placeholder = "搜索槽位";
+        search.value = filter;
+        search.oninput = () => {
+          filter = search.value;
+          paintList();
+        };
+        toolbar.append(searchBox(search));
+      } else {
+        toolbar.append(
+          segmented({ desktop: "桌面", deck: "Deck" }, device, (v) => {
+            device = v;
+            paintPreview();
+          }),
+        );
+      }
+      toolbar.append(iconButton("在浏览器打开 · O", "open", openBrowser));
+      return;
+    }
+
+    // zone === "social"
+    toolbar.append(
+      segmented(
+        { posts: "推广文章", videos: "视频", utm: "渠道 UTM" },
+        socialMode,
+        (v) => {
+          socialMode = v;
+          controls();
+          paintSocial();
+        },
+      ),
+      el("div", null, "grow"),
+    );
+
+    if (socialMode === "posts") {
+      const waves = [
+        ...new Set(
+          (socialModel?.posts || []).map((p) => p.wave).filter(Boolean),
+        ),
+      ];
+      if (waves.length > 1) {
+        const waveOpts = { all: "全部波次" };
+        for (const w of waves) waveOpts[w] = w;
+        toolbar.append(
+          picker(
+            waveOpts,
+            waveOpts[postWave] ? postWave : "all",
+            (v) => {
+              postWave = v;
+              paintSocialPosts();
+            },
+            "宣发波次",
+          ),
+        );
+      }
+      const search = el("input");
+      search.type = "search";
+      search.placeholder = "搜索平台或文案";
+      search.setAttribute("aria-label", "搜索推广文章");
+      search.value = postFilter;
+      search.oninput = () => {
+        postFilter = search.value;
+        paintSocialPosts();
+      };
+      toolbar.append(searchBox(search));
+    } else if (socialMode === "videos") {
+      const search = el("input");
+      search.type = "search";
+      search.placeholder = "搜索视频或渠道";
+      search.setAttribute("aria-label", "搜索推广视频");
+      search.value = videoFilter;
+      search.oninput = () => {
+        videoFilter = search.value;
+        paintSocialVideos();
+      };
+      toolbar.append(searchBox(search));
+    } else if (socialMode === "utm") {
+      const search = el("input");
+      search.type = "search";
+      search.placeholder = "搜索渠道";
+      search.setAttribute("aria-label", "搜索渠道");
+      search.value = utmFilter;
+      search.oninput = () => {
+        utmFilter = search.value;
+        paintUtm();
+      };
+      const utmChannels = () =>
+        (socialModel?.utmChannels || model?.metadata?.utmChannels || []).filter(
+          (c) => c.source,
+        );
+      toolbar.append(
+        searchBox(search),
+        button(
+          "复制全部",
+          async () => {
+            const list = utmChannels();
+            if (!list.length) return;
+            const text = list
+              .map((c) => `${c.label}: ${buildUtmUrl(c.source)}`)
+              .join("\n");
+            await navigator.clipboard.writeText(text);
+            notify(`已复制 ${list.length} 条渠道 UTM`);
+          },
+          "minor",
+        ),
+      );
+      const currentSteamTargets = getSteamTargets();
+      if (Object.keys(currentSteamTargets).length) {
+        toolbar.append(
+          picker(
+            currentSteamTargets,
+            currentSteamTargets[utmTarget] ? utmTarget : defaultSteamTarget,
+            (v) => {
+              utmTarget = v;
+              paintUtm();
+            },
+            "发行目标",
+          ),
+        );
       }
     }
-    toolbar.append(iconButton("在浏览器打开 · O", "open", openBrowser));
   }
+
   function changePage(next) {
     reference = "";
     query = "";
@@ -384,6 +595,7 @@ export async function mount({ toolbar, workspace }) {
     controls();
     paintPreview();
   }
+
   async function setOverride(slot, value) {
     const next = new Map(overrides);
     if (value) next.set(key(slot), value);
@@ -396,6 +608,7 @@ export async function mount({ toolbar, workspace }) {
     if (value) overrides.set(key(slot), value);
     else overrides.delete(key(slot));
   }
+
   async function replace(slot, drop) {
     const dialog = el("dialog");
     dialog.className = "replace-dialog";
@@ -522,7 +735,7 @@ export async function mount({ toolbar, workspace }) {
         const n = el(media);
         n.src = fileURL(slot.path) + (media === "video" ? "#t=0.1" : "");
         if (media === "img") n.loading = "eager";
-        n.muted = true;
+        n.muted = !large;
         n.preload = "metadata";
         n.controls = large && media === "video";
         holder.append(n);
@@ -537,9 +750,11 @@ export async function mount({ toolbar, workspace }) {
     }
     return holder;
   }
+
   function health(s) {
     return s.status === "本次替换" ? "warn" : s.health || "missing";
   }
+
   function dot(s) {
     const v = s.sourceTarget && !s.path ? "shared" : health(s);
     const n = el(
@@ -548,15 +763,17 @@ export async function mount({ toolbar, workspace }) {
       "dot st-" +
         { missing: "miss", ok: "ok", warn: "warn", shared: "shared" }[v],
     );
-    n.title = s.status;
+    n.title = s.status || "";
     return n;
   }
+
   function dimensions(s) {
     return (
       (s.actualSize || s.size || []).join("×") ||
       (s.characters != null ? s.characters + "/300" : "")
     );
   }
+
   function inspect(s) {
     const ins = el("aside", null, "inspect");
     if (!s) return ins;
@@ -564,9 +781,17 @@ export async function mount({ toolbar, workspace }) {
       ops = el("div", null, "ins-a");
     ins.append(thumb(s, true), body, ops);
     body.append(el("h3", s.label));
+    const mainAppId = appIdFor("main");
     for (const [label, v] of [
       ["Demo 丝带", s.target === "demo" ? ribbonObservation(s.key) : null],
-      ["来源", s.sourceTarget === "main" ? (pt.main?.appid ? `随正式版 · ${pt.main.appid}` : "随正式版") : null],
+      [
+        "来源",
+        s.sourceTarget === "main"
+          ? mainAppId
+            ? `随正式版 · ${mainAppId}`
+            : "随正式版"
+          : null,
+      ],
       [
         "状态",
         s.sourceTarget && !s.path
@@ -613,6 +838,7 @@ export async function mount({ toolbar, workspace }) {
     if (!s.path || s.status === "文件缺失") bindDrop(ins, s);
     return ins;
   }
+
   function bindDrop(node, s) {
     node.ondragover = (e) => {
       e.preventDefault();
@@ -625,6 +851,7 @@ export async function mount({ toolbar, workspace }) {
       replace(s, e.dataTransfer);
     };
   }
+
   function paintList() {
     if (!model) return;
     stopSize?.();
@@ -690,54 +917,432 @@ export async function mount({ toolbar, workspace }) {
       }
     }
   }
+
   function paintPreview() {
     stopSize?.();
+    const isTap = zone === "taptap";
     const layout = el("div", null, "pv"),
       rail = el("div", null, "pv-nav"),
       stage = el("div", null, "stage");
-    const groups = target === "taptap" ? [["taptap"]] : pageGroups;
+    const groups = isTap ? [["taptap"]] : pageGroups;
     for (const [i, group] of groups.entries()) {
       if (i) rail.append(el("hr"));
       for (const id of group) {
         const b = button(pages[id][0], () => changePage(id));
-        b.classList.toggle(
-          "on",
-          id === (target === "taptap" ? "taptap" : page),
-        );
+        b.classList.toggle("on", id === (isTap ? "taptap" : page));
         rail.append(b);
       }
     }
     layout.append(rail, stage);
     workspace.replaceChildren(layout);
     frame = el("iframe", null, "frame");
-    frame.title = pages[target === "taptap" ? "taptap" : page][0];
+    frame.title = pages[isTap ? "taptap" : page][0];
     stopSize = sizePreview(stage, frame, device);
     frame.src = url().href;
   }
-  function copyUtmText(text, btn) {
-    navigator.clipboard.writeText(text).then(
-      () => {
-        if (btn) {
-          const prev = btn.textContent;
-          btn.textContent = "已复制";
-          btn.classList.add("copied");
-          setTimeout(() => {
-            btn.textContent = prev;
-            btn.classList.remove("copied");
-          }, 1200);
-        }
-      },
-      (err) => notify(err.message),
-    );
-  }
-  function paintUtm() {
-    if (!model) return;
+
+  function paintTaptapDisabled() {
     stopSize?.();
     frame = null;
+    const wrap = el("div", null, "zone-empty");
+    const card = el("div", null, "zone-empty-card");
+    card.append(el("i", null, "dot st-miss"), el("b", "TapTap 区暂未启用"));
+    wrap.append(card);
+    workspace.replaceChildren(wrap);
+  }
+
+  function postStatusMeta(p) {
+    if (p.fileStatus === "文件缺失")
+      return { dot: "miss", short: "缺原件", full: "原件缺失" };
+    if (p.status === "published")
+      return { dot: "ok", short: "已发布", full: "已发布" };
+    if (p.status === "ready")
+      return { dot: "warn", short: "待发布", full: "待发布" };
+    return { dot: "shared", short: "草稿", full: "待审草稿" };
+  }
+
+  function renderPostMediaCard(title, info) {
+    const card = el("div", null, "post-media-card");
+    const exists = info.path && info.status !== "文件缺失";
+    if (exists) card.dataset.path = info.path;
+    const prev = el("div", null, "post-media-thumb");
+    if (exists) {
+      const isImg = /\.(png|jpe?g|gif|webp|ico)$/i.test(info.path);
+      const node = el(isImg ? "img" : "video");
+      node.src = fileURL(info.path) + (isImg ? "" : "#t=0.1");
+      node.muted = true;
+      node.preload = "metadata";
+      prev.append(node);
+    } else {
+      prev.append(el("span", "缺失", "dim"));
+    }
+    const meta = el("div", null, "post-media-meta");
+    const nameEl = el("b", baseName(info.path));
+    nameEl.title = info.path || "";
+    const dims = [
+      title,
+      (info.actualSize || info.size || []).join("×"),
+      formatBytes(info.bytes),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    meta.append(nameEl, el("span", dims, "mono dim"));
+    const actions = el("div", null, "post-media-ops");
+    if (exists) {
+      actions.append(
+        button(
+          "目录",
+          () => api("action", { action: "reveal", path: info.path }),
+          "utm-copy",
+        ),
+        button(
+          "打开",
+          () => api("action", { action: "open", path: info.path }),
+          "utm-copy",
+        ),
+      );
+    }
+    card.append(prev, meta, actions);
+    return card;
+  }
+
+  function renderPostDetail(p) {
+    const pane = el("section", null, "post-detail");
+    if (!p) {
+      pane.append(el("div", "暂无匹配的推广文章", "social-empty"));
+      return pane;
+    }
+    const st = postStatusMeta(p);
+    const head = el("header", null, "post-head");
+    head.append(el("h3", p.channel));
+    if (p.account) head.append(el("span", p.account, "post-chip"));
+    head.append(el("span", st.full, "post-badge is-" + st.dot));
+    head.append(el("div", null, "grow"));
+    if (p.url) {
+      head.append(
+        button(
+          "查看帖子 ↗",
+          () => window.open(p.url, "_blank", "noopener"),
+          "utm-copy",
+        ),
+      );
+    }
+    if (p.utmSource) {
+      const utmBtn = button(
+        "复制 UTM",
+        () => copyWithFeedback(buildUtmUrl(p.utmSource, "main"), utmBtn),
+        "utm-copy",
+      );
+      utmBtn.title = buildUtmUrl(p.utmSource, "main");
+      head.append(utmBtn);
+    }
+    if (p.path && p.fileStatus !== "文件缺失") {
+      const openBtn = button(
+        "打开原件",
+        () => api("action", { action: "open", path: p.path }),
+        "utm-copy",
+      );
+      openBtn.dataset.path = p.path;
+      openBtn.title = p.path;
+      head.append(
+        button(
+          "所在目录",
+          () => api("action", { action: "reveal", path: p.path }),
+          "utm-copy",
+        ),
+        openBtn,
+      );
+    }
+    pane.append(head);
+
+    if (p.rule) {
+      pane.append(el("div", p.rule, "post-rule"));
+    }
+
+    if (Array.isArray(p.tags) && p.tags.length) {
+      const bar = el("div", null, "post-tags-bar");
+      const tagList = el("div", null, "post-tags");
+      for (const t of p.tags) tagList.append(el("code", "#" + t));
+      const tagText = p.tags.map((t) => "#" + t).join(" ");
+      const copyTags = button(
+        "复制标签",
+        () => copyWithFeedback(tagText, copyTags),
+        "utm-copy",
+      );
+      bar.append(tagList, copyTags);
+      pane.append(bar);
+    }
+
+    if (p.title) {
+      const block = el("div", null, "post-block");
+      const bh = el("div", null, "post-block-h");
+      const copyTitle = button(
+        "复制标题",
+        () => copyWithFeedback(p.title, copyTitle),
+        "utm-copy",
+      );
+      bh.append(
+        el("b", "标题"),
+        el("span", p.title.length + " 字", "mono dim"),
+        el("div", null, "grow"),
+        copyTitle,
+      );
+      block.append(bh, el("div", p.title, "post-box is-title"));
+      if (Array.isArray(p.altTitles) && p.altTitles.length) {
+        for (const alt of p.altTitles) {
+          const row = el("div", null, "post-alt");
+          const copyAlt = button(
+            "复制",
+            () => copyWithFeedback(alt, copyAlt),
+            "utm-copy",
+          );
+          row.append(el("span", "备选", "dim"), el("span", alt, "post-alt-t"), copyAlt);
+          block.append(row);
+        }
+      }
+      pane.append(block);
+    }
+
+    if (p.body) {
+      const block = el("div", null, "post-block");
+      const bh = el("div", null, "post-block-h");
+      const copyBody = button(
+        "复制正文",
+        () => copyWithFeedback(p.body, copyBody),
+        "utm-copy",
+      );
+      bh.append(
+        el("b", "正文"),
+        el("span", p.body.length + " 字", "mono dim"),
+        el("div", null, "grow"),
+        copyBody,
+      );
+      block.append(bh, el("pre", p.body, "post-box"));
+      pane.append(block);
+    }
+
+    if (p.reply) {
+      const block = el("div", null, "post-block");
+      const bh = el("div", null, "post-block-h");
+      const copyReply = button(
+        "复制首评",
+        () => copyWithFeedback(p.reply, copyReply),
+        "utm-copy",
+      );
+      bh.append(
+        el("b", "首评 / 置顶"),
+        el("span", p.reply.length + " 字", "mono dim"),
+        el("div", null, "grow"),
+        copyReply,
+      );
+      block.append(bh, el("pre", p.reply, "post-box"));
+      pane.append(block);
+    }
+
+    if (p.videoInfo || p.coverInfo || p.utmSource) {
+      const mediaGrid = el("div", null, "post-media-grid");
+      if (p.videoInfo)
+        mediaGrid.append(renderPostMediaCard("视频", p.videoInfo));
+      if (p.coverInfo)
+        mediaGrid.append(renderPostMediaCard("封面", p.coverInfo));
+      pane.append(mediaGrid);
+    }
+
+    return pane;
+  }
+
+  function paintSocialPosts() {
+    stopSize?.();
+    frame = null;
+    const allPosts = socialModel?.posts || [];
+    const q = postFilter.trim().toLowerCase();
+    const filtered = allPosts.filter((p) => {
+      if (postWave !== "all" && p.wave !== postWave) return false;
+      if (!q) return true;
+      return [p.channel, p.account, p.wave, p.title, p.body, p.reply]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+
+    const wrap = el("div", null, "social-posts"),
+      nav = el("aside", null, "post-nav");
+    let selected = filtered.find((p) => p.id === chosenPost) || filtered[0] || null;
+    chosenPost = selected?.id || "";
+    let detail = renderPostDetail(selected);
+
+    const groups = new Map();
+    for (const p of filtered) {
+      const g = p.wave || "推广文章";
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(p);
+    }
+    if (!filtered.length) {
+      nav.append(el("div", "无匹配项", "social-empty"));
+    }
+    for (const [gName, items] of groups) {
+      const head = el("div", null, "grp-h post-grp-h");
+      head.append(el("b", gName), el("span", items.length, "mono"));
+      nav.append(head);
+      for (const p of items) {
+        const st = postStatusMeta(p);
+        const item = button(
+          "",
+          () => {
+            chosenPost = p.id;
+            nav.querySelector(".on")?.classList.remove("on");
+            item.classList.add("on");
+            const next = renderPostDetail(p);
+            detail.replaceWith(next);
+            detail = next;
+          },
+          "post-item" + (p === selected ? " on" : ""),
+        );
+        item.dataset.post = p.id;
+        const top = el("div", null, "post-item-top");
+        top.append(
+          el("i", null, "dot st-" + st.dot),
+          el("b", p.channel),
+          el("small", st.short, "dim"),
+        );
+        item.append(top);
+        if (p.account) item.append(el("span", p.account, "post-item-sub"));
+        nav.append(item);
+      }
+    }
+
+    wrap.append(nav, detail);
+    workspace.replaceChildren(wrap);
+  }
+
+  function inspectVideo(v) {
+    const ins = el("aside", null, "inspect");
+    if (!v) return ins;
+    const body = el("div", null, "ins-b"),
+      ops = el("div", null, "ins-a");
+    ins.append(thumb(v, true), body, ops);
+    body.append(el("h3", v.label));
+    for (const [label, val] of [
+      [
+        "状态",
+        { missing: "待补", ok: "已就绪", warn: "需核对" }[
+          v.health || "missing"
+        ],
+      ],
+      ["校验", v.status],
+      ["尺寸", dimensions(v)],
+      ["时长", v.duration],
+      ["体积", formatBytes(v.bytes)],
+      ["语种", v.language],
+      [
+        "投放渠道",
+        Array.isArray(v.channels) && v.channels.length
+          ? v.channels.join(" · ")
+          : null,
+      ],
+      ["推荐封面", v.cover],
+      ["路径", v.path],
+      ["SHA-256", v.actualHash || v.sha256],
+      ["回执", v.receipt],
+    ]) {
+      if (!val) continue;
+      const row = el("div", null, "row");
+      row.append(el("span", label), el("span", val));
+      body.append(row);
+    }
+    if (v.path && v.status !== "文件缺失") {
+      ops.append(
+        button("所在目录", () =>
+          api("action", { action: "reveal", path: v.path }),
+        ),
+        button("复制路径", () =>
+          navigator.clipboard.writeText(fullPath(v.path)),
+        ),
+        button(
+          "打开",
+          () => api("action", { action: "open", path: v.path }),
+          "primary",
+        ),
+      );
+    }
+    return ins;
+  }
+
+  function paintSocialVideos() {
+    stopSize?.();
+    frame = null;
+    const allVideos = socialModel?.videos || [];
+    const q = videoFilter.trim().toLowerCase();
+    const videos = allVideos.filter((v) =>
+      [v.label, v.key, v.group, v.language, ...(v.channels || [])]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+    const pub = el("div", null, "pub"),
+      assets = el("div", null, "assets");
+    let selected = videos.find((v) => v.key === chosenVideo) || videos[0] || null;
+    chosenVideo = selected?.key || "";
+    let ins = inspectVideo(selected);
+    pub.append(assets, ins);
+    workspace.replaceChildren(pub);
+
+    if (!videos.length) {
+      assets.append(el("div", "暂无匹配的推广视频", "social-empty"));
+      return;
+    }
+
+    const groups = [...new Set(videos.map((v) => v.group || "推广视频"))];
+    for (const group of groups) {
+      const items = videos.filter((v) => (v.group || "推广视频") === group);
+      if (!items.length) continue;
+      const section = el("section", null, "grp"),
+        head = el("div", null, "grp-h"),
+        grid = el("div", null, "grid");
+      head.append(el("b", group), el("span", items.length, "mono"));
+      section.append(head, grid);
+      assets.append(section);
+      for (const v of items) {
+        const card = button(
+          "",
+          () => {
+            chosenVideo = v.key;
+            assets.querySelector(".sel")?.classList.remove("sel");
+            card.classList.add("sel");
+            const next = inspectVideo(v);
+            ins.replaceWith(next);
+            ins = next;
+          },
+          "asset asset-row",
+        );
+        card.dataset.video = v.key;
+        card.classList.toggle("sel", v === selected);
+        if (v.path && v.status !== "文件缺失") {
+          card.dataset.path = v.path;
+          card.draggable = true;
+          card.ondragstart = (e) =>
+            e.dataTransfer.setData("text/plain", v.path);
+        }
+        const metaRight = [dimensions(v), v.duration].filter(Boolean).join(" · ");
+        const foot = el("div", null, "asset-f");
+        foot.append(dot(v), el("b", v.label), el("small", metaRight, "dim"));
+        card.append(thumb(v), foot);
+        grid.append(card);
+      }
+    }
+  }
+
+  function paintUtm() {
+    stopSize?.();
+    frame = null;
+    const rawChannels =
+      socialModel?.utmChannels || model?.metadata?.utmChannels || [];
     const wrap = el("div", null, "utm-wrap"),
       list = el("div", null, "utm-list");
     const q = utmFilter.trim().toLowerCase();
-    const channels = (model.metadata?.utmChannels || []).filter(
+    const channels = rawChannels.filter(
       (c) =>
         c.source &&
         `${c.label} ${c.source} ${c.account || ""}`.toLowerCase().includes(q),
@@ -754,10 +1359,10 @@ export async function mount({ toolbar, workspace }) {
       link.title = href;
       const copyBtn = button(
         "复制",
-        () => copyUtmText(href, copyBtn),
+        () => copyWithFeedback(href, copyBtn),
         "utm-copy",
       );
-      link.onclick = () => copyUtmText(href, copyBtn);
+      link.onclick = () => copyWithFeedback(href, copyBtn);
       row.append(who, src, link, copyBtn);
       list.append(row);
     }
@@ -779,7 +1384,7 @@ export async function mount({ toolbar, workspace }) {
         () => {
           const s = cleaned();
           if (!s) return input.focus();
-          copyUtmText(buildUtmUrl(s), copyBtn);
+          copyWithFeedback(buildUtmUrl(s), copyBtn);
         },
         "utm-copy",
       );
@@ -796,12 +1401,12 @@ export async function mount({ toolbar, workspace }) {
       input.onkeydown = (e) => {
         if (e.key === "Enter" && cleaned()) {
           e.preventDefault();
-          copyUtmText(buildUtmUrl(cleaned()), copyBtn);
+          copyWithFeedback(buildUtmUrl(cleaned()), copyBtn);
         }
       };
       link.onclick = () => {
         const s = cleaned();
-        if (s) copyUtmText(buildUtmUrl(s), copyBtn);
+        if (s) copyWithFeedback(buildUtmUrl(s), copyBtn);
         else input.focus();
       };
       syncCustom();
@@ -811,13 +1416,39 @@ export async function mount({ toolbar, workspace }) {
     wrap.append(list);
     workspace.replaceChildren(wrap);
   }
+
+  function paintSocial() {
+    if (!socialModel) return;
+    if (socialMode === "videos") paintSocialVideos();
+    else if (socialMode === "utm") paintUtm();
+    else paintSocialPosts();
+  }
+
   function paint() {
-    if (mode === "list") paintList();
-    else if (mode === "utm") paintUtm();
+    if (zone === "social") return paintSocial();
+    if (zone === "taptap" && !isTaptapEnabled()) return paintTaptapDisabled();
+    if (activeMode() === "list") paintList();
     else paintPreview();
   }
+
+  async function renderSocial() {
+    const seq = ++socialRevision;
+    const next = await api("publishing/social");
+    if (disposed || seq !== socialRevision) return;
+    socialModel = next;
+    controls();
+    if (zone === "social") paintSocial();
+  }
+
   async function render() {
+    if (zone === "social") return renderSocial();
+    if (zone === "taptap" && !isTaptapEnabled()) {
+      controls();
+      paintTaptapDisabled();
+      return;
+    }
     const seq = ++revision;
+    const target = activeCatalogTarget();
     const next = await api(
       "publishing/catalog?" + new URLSearchParams({ target, lang }),
     );
@@ -826,8 +1457,10 @@ export async function mount({ toolbar, workspace }) {
       .map((s) => overrides.get(key(s)) || s)
       .sort((a, b) => slotRank(a) - slotRank(b));
     model = next;
+    controls();
     paint();
   }
+
   async function message(e) {
     if (e.origin !== location.origin) return;
     const source = frame;
@@ -861,7 +1494,8 @@ export async function mount({ toolbar, workspace }) {
     if (d.type === "openPreview") return openBrowser();
     if (d.type === "error") return notify(d.message);
     if (d.type === "switchTarget") {
-      target = target === "main" ? "demo" : "main";
+      zone = "steam";
+      steamTarget = steamTarget === "main" ? "demo" : "main";
       simulation.capsuleFlag = "none";
       controls();
       return render();
@@ -875,12 +1509,16 @@ export async function mount({ toolbar, workspace }) {
     }
     if (d.type === "inspect") {
       if (d.peer) {
-        target = target === "main" ? "demo" : "main";
+        steamTarget = steamTarget === "main" ? "demo" : "main";
         simulation.capsuleFlag = "none";
       }
       chosen = d.slot;
       filter = "";
-      mode = "list";
+      if (zone === "taptap") taptapMode = "list";
+      else {
+        zone = "steam";
+        steamMode = "list";
+      }
       controls();
       await render();
       workspace
@@ -908,7 +1546,7 @@ export async function mount({ toolbar, workspace }) {
           await api(
             "publishing/catalog?" +
               new URLSearchParams({
-                target: target === "main" ? "demo" : "main",
+                target: steamTarget === "main" ? "demo" : "main",
                 lang,
               }),
           )
@@ -918,6 +1556,7 @@ export async function mount({ toolbar, workspace }) {
       if (slot) return replace(slot);
     }
   }
+
   window.addEventListener("message", message);
   controls();
   await render();

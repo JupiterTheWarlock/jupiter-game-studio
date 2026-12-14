@@ -314,8 +314,15 @@ export async function mount({ toolbar, workspace }) {
     return summary?.[targetKey]?.appid || summary?.main?.appid || pt.main?.appid || "";
   };
 
-  const buildUtmUrl = (source, forTarget = utmTarget) =>
-    `https://store.steampowered.com/app/${appIdFor(forTarget)}?utm_source=${source}`;
+  const utmChannels = () =>
+    (socialModel?.utmChannels || model?.metadata?.utmChannels || []).filter(
+      (c) => c.source,
+    );
+
+  const buildUtmUrl = ({ source, steamLanguage }, forTarget = utmTarget) => {
+    const url = `https://store.steampowered.com/app/${appIdFor(forTarget)}?utm_source=${source}`;
+    return steamLanguage ? `${url}&l=${encodeURIComponent(steamLanguage)}` : url;
+  };
 
   function copyWithFeedback(text, btn) {
     navigator.clipboard.writeText(text).then(
@@ -551,10 +558,6 @@ export async function mount({ toolbar, workspace }) {
         utmFilter = search.value;
         paintUtm();
       };
-      const utmChannels = () =>
-        (socialModel?.utmChannels || model?.metadata?.utmChannels || []).filter(
-          (c) => c.source,
-        );
       toolbar.append(
         searchBox(search),
         button(
@@ -563,7 +566,7 @@ export async function mount({ toolbar, workspace }) {
             const list = utmChannels();
             if (!list.length) return;
             const text = list
-              .map((c) => `${c.label}: ${buildUtmUrl(c.source)}`)
+              .map((c) => `${c.label}: ${buildUtmUrl(c)}`)
               .join("\n");
             await navigator.clipboard.writeText(text);
             notify(`已复制 ${list.length} 条渠道 UTM`);
@@ -1027,13 +1030,18 @@ export async function mount({ toolbar, workspace }) {
         ),
       );
     }
-    if (p.utmSource) {
+    // Several localized posts may share a single analytics source.
+    const channel = utmChannels().find((c) => c.id === p.utmChannel) || {
+      source: p.utmSource,
+    };
+    if (channel.source) {
+      const href = buildUtmUrl(channel, "main");
       const utmBtn = button(
         "复制 UTM",
-        () => copyWithFeedback(buildUtmUrl(p.utmSource, "main"), utmBtn),
+        () => copyWithFeedback(href, utmBtn),
         "utm-copy",
       );
-      utmBtn.title = buildUtmUrl(p.utmSource, "main");
+      utmBtn.title = href;
       head.append(utmBtn);
     }
     if (p.path && p.fileStatus !== "文件缺失") {
@@ -1139,7 +1147,7 @@ export async function mount({ toolbar, workspace }) {
       pane.append(block);
     }
 
-    if (p.videoInfo || p.coverInfo || p.utmSource) {
+    if (p.videoInfo || p.coverInfo || channel.source) {
       const mediaGrid = el("div", null, "post-media-grid");
       if (p.videoInfo)
         mediaGrid.append(renderPostMediaCard("视频", p.videoInfo));
@@ -1337,20 +1345,17 @@ export async function mount({ toolbar, workspace }) {
   function paintUtm() {
     stopSize?.();
     frame = null;
-    const rawChannels =
-      socialModel?.utmChannels || model?.metadata?.utmChannels || [];
     const wrap = el("div", null, "utm-wrap"),
       list = el("div", null, "utm-list");
     const q = utmFilter.trim().toLowerCase();
-    const channels = rawChannels.filter(
-      (c) =>
-        c.source &&
-        `${c.label} ${c.source} ${c.account || ""}`.toLowerCase().includes(q),
+    const channels = utmChannels().filter((c) =>
+      `${c.label} ${c.source} ${c.account || ""}`.toLowerCase().includes(q),
     );
     for (const c of channels) {
-      const href = buildUtmUrl(c.source);
+      const href = buildUtmUrl(c);
       const row = el("div", null, "utm-row");
       row.dataset.utm = c.source;
+      row.dataset.channel = c.id || c.source;
       const who = el("div", null, "utm-who");
       who.append(el("b", c.label));
       if (c.account) who.append(el("span", c.account, "utm-acct"));
@@ -1374,23 +1379,20 @@ export async function mount({ toolbar, workspace }) {
       input.setAttribute("aria-label", "自定义 utm_source");
       input.value = customSource;
       const cleaned = () => cleanUtmSource(customSource);
-      const link = el(
-        "code",
-        buildUtmUrl(cleaned() || "<source>"),
-        "utm-url mono",
-      );
+      const customUrl = () => buildUtmUrl({ source: cleaned() || "<source>" });
+      const link = el("code", customUrl(), "utm-url mono");
       const copyBtn = button(
         "复制",
         () => {
           const s = cleaned();
           if (!s) return input.focus();
-          copyWithFeedback(buildUtmUrl(s), copyBtn);
+          copyWithFeedback(customUrl(), copyBtn);
         },
         "utm-copy",
       );
       const syncCustom = () => {
         const s = cleaned();
-        link.textContent = buildUtmUrl(s || "<source>");
+        link.textContent = customUrl();
         link.classList.toggle("is-placeholder", !s);
         copyBtn.disabled = !s;
       };
@@ -1401,12 +1403,12 @@ export async function mount({ toolbar, workspace }) {
       input.onkeydown = (e) => {
         if (e.key === "Enter" && cleaned()) {
           e.preventDefault();
-          copyWithFeedback(buildUtmUrl(cleaned()), copyBtn);
+          copyWithFeedback(customUrl(), copyBtn);
         }
       };
       link.onclick = () => {
         const s = cleaned();
-        if (s) copyWithFeedback(buildUtmUrl(s), copyBtn);
+        if (s) copyWithFeedback(customUrl(), copyBtn);
         else input.focus();
       };
       syncCustom();

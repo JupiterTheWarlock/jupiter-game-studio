@@ -8,6 +8,7 @@ import {
   iconButton,
   searchBox,
   notify,
+  copyText,
   api,
   fileURL,
   fileMenu,
@@ -325,9 +326,9 @@ export async function mount({ toolbar, workspace }) {
   };
 
   function copyWithFeedback(text, btn) {
-    navigator.clipboard.writeText(text).then(
+    return copyText(text).then(
       () => {
-        if (btn) {
+        if (btn && !btn.classList.contains("copied")) {
           const prev = btn.textContent;
           btn.textContent = "已复制";
           btn.classList.add("copied");
@@ -568,7 +569,7 @@ export async function mount({ toolbar, workspace }) {
             const text = list
               .map((c) => `${c.label}: ${buildUtmUrl(c)}`)
               .join("\n");
-            await navigator.clipboard.writeText(text);
+            await copyText(text);
             notify(`已复制 ${list.length} 条渠道 UTM`);
           },
           "minor",
@@ -821,9 +822,7 @@ export async function mount({ toolbar, workspace }) {
         button("所在目录", () =>
           api("action", { action: "reveal", path: s.path }),
         ),
-        button("复制路径", () =>
-          navigator.clipboard.writeText(fullPath(s.path)),
-        ),
+        button("复制路径", () => copyText(fullPath(s.path))),
         button(
           "打开",
           () => api("action", { action: "open", path: s.path }),
@@ -1264,9 +1263,7 @@ export async function mount({ toolbar, workspace }) {
         button("所在目录", () =>
           api("action", { action: "reveal", path: v.path }),
         ),
-        button("复制路径", () =>
-          navigator.clipboard.writeText(fullPath(v.path)),
-        ),
+        button("复制路径", () => copyText(fullPath(v.path))),
         button(
           "打开",
           () => api("action", { action: "open", path: v.path }),

@@ -7,6 +7,7 @@ import {
   button,
   picker,
   notify,
+  copyText,
   api,
   fileURL,
   fullPath,
@@ -242,7 +243,7 @@ export async function mount({ toolbar, workspace }) {
     file.dataset.path = t.path;
     actions.append(
       iconButton("复制上下文", "copy", () =>
-        navigator.clipboard.writeText(t.id + " " + t.title + "\n" + t.path),
+        copyText(t.id + " " + t.title + "\n" + t.path),
       ),
       iconButton("编辑源码", "edit", () => edit(t)),
       file,

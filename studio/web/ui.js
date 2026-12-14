@@ -22,6 +22,36 @@ export function notify(text) {
   clearTimeout(timer);
   timer = setTimeout(() => (box.hidden = true), 6500);
 }
+export async function copyText(text) {
+  if (
+    navigator.clipboard?.writeText &&
+    document.featurePolicy?.allowsFeature("clipboard-write") !== false
+  ) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Some embedded browsers only support a user-initiated copy event.
+    }
+  }
+
+  // Supply plain text for this click only, preserving focus and selections.
+  let written = false;
+  const onCopy = (event) => {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", text);
+    written = true;
+  };
+  document.addEventListener("copy", onCopy, true);
+  try {
+    if (document.execCommand("copy") && written) return;
+  } finally {
+    document.removeEventListener("copy", onCopy, true);
+  }
+  throw new Error("复制未完成，请选中文字后按 Ctrl+C。");
+}
+
 export const settings = await fetch("/api/plugins").then((r) => r.json());
 export async function api(endpoint, data) {
   const options =
@@ -157,15 +187,12 @@ export function fileMenu(path, x, y, trigger) {
   if (/\.(md|txt|json)$/i.test(path))
     items.push([
       "复制内容",
-      async () =>
-        navigator.clipboard.writeText(
-          (await api("document?path=" + encodeURIComponent(path))).text,
-        ),
+      async () => copyText((await api("document?path=" + encodeURIComponent(path))).text),
     ]);
   items.push(
     [
       "复制文件路径",
-      () => navigator.clipboard.writeText(fullPath(path)),
+      () => copyText(fullPath(path)),
       fullPath(path),
     ],
     [

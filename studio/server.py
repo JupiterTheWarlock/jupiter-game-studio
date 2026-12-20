@@ -118,7 +118,7 @@ def read_publishing_targets(root: Path) -> dict | None:
 
 
 class Handler(serve.Handler):
-    def send_payload(self, content, media="application/json", status=200, policy=None):
+    def send_payload(self, content, media="application/json", status=200, policy=None, cache="no-cache"):
         if not isinstance(content, bytes):
             content = json.dumps(content, ensure_ascii=False).encode()
         self.send_response(status)
@@ -126,7 +126,7 @@ class Handler(serve.Handler):
         self.send_header("Content-Length", str(len(content)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", cache)
         # Loopback-only server; omit frame-ancestors so Cindy desktop Electron webview can embed directly.
         self.send_header(
             "Content-Security-Policy",
@@ -171,7 +171,7 @@ class Handler(serve.Handler):
         # Multi-project registry APIs (/api/studio/projects* and /__studio/api/projects*)
         if route[:2] == ["__studio", "api"] or route[:2] == ["api", "studio"]:
             sub = route[2:]
-            return self._handle_studio_api(sub)
+            return self._handle_studio_api(sub, query)
 
         if route == ["__studio", "switcher.js"] and self.command in {"GET", "HEAD"}:
             return self.send_payload(
@@ -217,6 +217,9 @@ class Handler(serve.Handler):
             if backend is None or not hasattr(backend, "request"):
                 raise serve.Problem("此项目插件没有后端接口。", 404)
             result = backend.request(board, route[2], query, payload)
+            # Backends may return (bytes, media type) for binary results such as thumbnails.
+            if isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], bytes):
+                return self.send_payload(result[0], result[1], cache="private, max-age=600")
             return self.send_payload(result)
 
         if payload is not None:
@@ -249,6 +252,7 @@ class Handler(serve.Handler):
                     "service": "jupiter-game-studio",
                     "project": proj["name"] if proj else "Jupiter Studio",
                     "projectId": proj["id"] if proj else None,
+                    "projectIcon": proj.get("icon") if proj else None,
                     "root": str(board.root) if proj else "",
                     "token": board.token,
                     "hasCanonicalRegistry": bool(caps.get("canonicalRegistryPath")),
@@ -298,9 +302,20 @@ class Handler(serve.Handler):
             media + ("; charset=utf-8" if media.startswith("text/") else ""),
         )
 
-    def _handle_studio_api(self, sub: list[str]):
+    def _handle_studio_api(self, sub: list[str], query: dict | None = None):
         if sub == ["projects"] and self.command == "GET":
             return self.send_payload(registry.list_projects())
+        if sub == ["projects", "icon"] and self.command in {"GET", "HEAD"}:
+            # Icons of every registered project (not only the active one) for the switcher.
+            project = registry.get_project((query or {}).get("id") or None)
+            if not project or not project.get("icon"):
+                raise serve.Problem("项目没有图标。", 404)
+            root = Path(project["root"]).resolve()
+            path = (root / project["icon"]).resolve()
+            if not path.is_relative_to(root) or not path.is_file() or path.suffix.lower() not in registry.ICON_SUFFIXES:
+                raise serve.Problem("项目图标不存在。", 404)
+            media = "image/svg+xml" if path.suffix.lower() == ".svg" else mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            return self.send_payload(path.read_bytes(), media, cache="private, max-age=300")
         if self.command != "POST":
             raise serve.Problem("不支持此方法。", 405)
         body = self._read_json_body()
@@ -319,6 +334,7 @@ class Handler(serve.Handler):
                 root=body.get("root", ""),
                 inspect_folders=body.get("inspectFolders"),
                 activate=body.get("activate", True) is not False,
+                icon=body.get("icon"),
             )
             self.server.reload_active_project()
             return self.send_payload(res)
@@ -332,6 +348,7 @@ class Handler(serve.Handler):
                 name=body.get("name"),
                 root=body.get("root"),
                 inspect_folders=body.get("inspectFolders"),
+                icon=body.get("icon"),
             )
             self.server.reload_active_project()
             return self.send_payload(res)

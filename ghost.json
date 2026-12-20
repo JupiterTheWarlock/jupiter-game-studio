@@ -5,8 +5,8 @@
   "name": "Jupiter Game Studio",
   "description": "Universal multi-project game studio workbench in Cindy's sidebar: register local projects and inspect Task boards, 1:1 Steam/TapTap Publishing previews, canonical asset registries, and project folders.",
   "whenToUse": "When the user wants to open the local studio workbench, register or switch local projects, or inspect tasks.md boards, Steam/TapTap publishing assets and previews, canonical asset registries, or project folders.",
-  "version": "4.0.1",
-  "releaseNotes": "Merge Audio Studio, add Art Studio, and load isolated project-owned plugins.",
+  "version": "4.1.0",
+  "releaseNotes": "Art and Audio open instantly from a cached background index with a progress strip, paged lists, thumbnails and a shared audio player; projects can show their own icon.",
   "entry": "main.js",
   "command": "studio",
   "launch": "on-demand",
@@ -89,6 +89,11 @@
               "type": "string",
               "maxLength": 256
             }
+          },
+          "icon": {
+            "type": "string",
+            "description": "Optional project-relative image path used as the project icon; empty string clears it.",
+            "maxLength": 512
           }
         },
         "required": [

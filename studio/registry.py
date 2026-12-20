@@ -27,6 +27,26 @@ REGISTRY_CANDIDATES = (
     "canonical-registry.json",
 )
 PUBLISHING_MANIFEST = "Docs/Shared/Publishing/publishing-manifest.json"
+ICON_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico"}
+
+
+def normalize_icon(root: Path, icon) -> str | None:
+    """Return a project-relative image path for the project icon, or None to clear it.
+
+    The icon is served through the active project's /api/file route, so it must stay
+    inside the project root.
+    """
+    if icon is None or (isinstance(icon, str) and not icon.strip()):
+        return None
+    if not isinstance(icon, str):
+        raise ValueError("项目图标路径无效。")
+    raw = Path(icon.strip().replace("\\", "/"))
+    path = (raw if raw.is_absolute() else root / raw).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("项目图标需要放在项目目录内。")
+    if path.suffix.lower() not in ICON_SUFFIXES or not path.is_file():
+        raise ValueError(f"找不到项目图标图片：{path}")
+    return path.relative_to(root).as_posix()
 
 
 def _slugify(name: str) -> str:
@@ -151,7 +171,7 @@ def get_project(project_id: str | None = None) -> dict | None:
     return None
 
 
-def register_project(name: str, root: str, inspect_folders=None, activate: bool = True) -> dict:
+def register_project(name: str, root: str, inspect_folders=None, activate: bool = True, icon=None) -> dict:
     resolved = normalize_root(root)
     trimmed = str(name or resolved.name).strip()[:120]
     if not trimmed:
@@ -159,6 +179,7 @@ def register_project(name: str, root: str, inspect_folders=None, activate: bool 
     state = _read_state()
     caps = detect_capabilities(resolved)
     folders = normalize_folders(resolved, inspect_folders) if inspect_folders is not None else caps["suggestedFolders"]
+    icon_rel = normalize_icon(resolved, icon) if icon is not None else None
 
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     existing_idx = next(
@@ -166,13 +187,17 @@ def register_project(name: str, root: str, inspect_folders=None, activate: bool 
         None,
     )
     if existing_idx is not None:
+        prev = state["projects"][existing_idx]
         saved = {
-            **state["projects"][existing_idx],
+            **prev,
             "name": trimmed,
             "root": str(resolved),
-            "inspectFolders": folders,
+            # Re-registering without inspectFolders keeps the saved selection.
+            "inspectFolders": folders if inspect_folders is not None else prev.get("inspectFolders") or folders,
             "updatedAt": now,
         }
+        if icon is not None:
+            saved["icon"] = icon_rel
         state["projects"][existing_idx] = saved
     else:
         pid = _slugify(trimmed)
@@ -186,6 +211,8 @@ def register_project(name: str, root: str, inspect_folders=None, activate: bool 
             "createdAt": now,
             "updatedAt": now,
         }
+        if icon_rel:
+            saved["icon"] = icon_rel
         state["projects"].append(saved)
 
     if activate or not state["activeProjectId"]:
@@ -198,7 +225,7 @@ def register_project(name: str, root: str, inspect_folders=None, activate: bool 
     }
 
 
-def update_project(project_id: str, name=None, root=None, inspect_folders=None) -> dict:
+def update_project(project_id: str, name=None, root=None, inspect_folders=None, icon=None) -> dict:
     state = _read_state()
     idx = next((i for i, p in enumerate(state["projects"]) if p["id"] == project_id), None)
     if idx is None:
@@ -220,6 +247,8 @@ def update_project(project_id: str, name=None, root=None, inspect_folders=None) 
         "inspectFolders": folders,
         "updatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
+    if icon is not None:
+        saved["icon"] = normalize_icon(resolved, icon)
     state["projects"][idx] = saved
     _write_state(state)
     return {

@@ -124,6 +124,20 @@ function injectStyles() {
       margin: 4px 6px;
       background: var(--line, #232529);
     }
+    .jgs-menu-icon {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      flex: none;
+      object-fit: cover;
+      background: var(--sunk, #131417);
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      font-style: normal;
+      color: var(--text3, #686a71);
+    }
     .jgs-backdrop {
       position: fixed;
       inset: 0;
@@ -318,6 +332,16 @@ async function openProjectDialog(existing) {
   nameInput.value = existing?.name || "";
   nameField.append(nameLbl, nameInput);
 
+  const iconField = document.createElement("div");
+  iconField.className = "jgs-field";
+  const iconLbl = document.createElement("label");
+  iconLbl.textContent = "项目图标（可选，项目内图片路径）";
+  const iconInput = document.createElement("input");
+  iconInput.className = "jgs-input";
+  iconInput.placeholder = "如 Docs/Shared/Publishing/icon-256.png，留空则显示首字母";
+  iconInput.value = existing?.icon || "";
+  iconField.append(iconLbl, iconInput);
+
   const hints = document.createElement("div");
   hints.className = "jgs-hints";
 
@@ -448,12 +472,14 @@ async function openProjectDialog(existing) {
           name: nameInput.value.trim() || existing.name,
           root: rootVal,
           inspectFolders: Array.from(draftFolders),
+          icon: iconInput.value.trim(),
         });
       } else {
         await studioApi("projects", {
           name: nameInput.value.trim(),
           root: rootVal,
           inspectFolders: Array.from(draftFolders),
+          icon: iconInput.value.trim() || undefined,
           activate: true,
         });
       }
@@ -467,7 +493,7 @@ async function openProjectDialog(existing) {
   };
 
   actions.append(cancelBtn, saveBtn);
-  dialog.append(title, pathField, nameField, hints, folderField, errEl, actions);
+  dialog.append(title, pathField, nameField, iconField, hints, folderField, errEl, actions);
   backdrop.append(dialog);
   backdrop.onclick = (e) => {
     if (e.target === backdrop) backdrop.remove();
@@ -494,7 +520,16 @@ async function openProjectMenu(anchor) {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "jgs-menu-item" + (proj.id === activeId ? " on" : "");
-    item.textContent = (proj.id === activeId ? "✓ " : "   ") + proj.name;
+    const mark = document.createElement(proj.icon ? "img" : "i");
+    mark.className = "jgs-menu-icon";
+    if (proj.icon) {
+      mark.src = `/__studio/api/projects/icon?id=${encodeURIComponent(proj.id)}&v=${encodeURIComponent(proj.icon)}`;
+      mark.alt = "";
+    } else mark.textContent = (proj.name.trim()[0] || "?").toUpperCase();
+    const label = document.createElement("span");
+    label.textContent = proj.name;
+    item.append(mark, label);
+    if (proj.id === activeId) item.setAttribute("aria-checked", "true");
     item.title = proj.root;
     item.onclick = async () => {
       closeSwitcherMenu();

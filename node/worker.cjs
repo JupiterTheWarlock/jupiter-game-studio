@@ -167,6 +167,7 @@ async function handleRpc(req) {
         name: p.name,
         root: p.root,
         inspectFolders: p.inspectFolders,
+        icon: p.icon || null,
         hasTasks: Boolean(p.capabilities?.hasTasks),
         hasPublishing: Boolean(p.capabilities?.hasPublishing),
         hasCanonicalRegistry: Boolean(p.capabilities?.canonicalRegistryPath),
@@ -185,6 +186,7 @@ async function handleRpc(req) {
       name: params.name,
       root: params.root,
       inspectFolders: params.inspectFolders,
+      icon: params.icon,
       activate: true,
     });
     if (!res.ok) throw new Error(res.json?.error || `HTTP ${res.status}`);
@@ -197,6 +199,7 @@ async function handleRpc(req) {
         name: data.project?.name,
         root: data.project?.root,
         inspectFolders: data.project?.inspectFolders,
+        icon: data.project?.icon || null,
       },
       activeProjectId: data.activeProjectId,
     };

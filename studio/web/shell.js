@@ -18,6 +18,19 @@ document.title = projectLabel;
 document.querySelector("#brand").textContent = projectLabel;
 const brandLogo = document.querySelector("#brand-logo");
 if (brandLogo) brandLogo.textContent = (projectLabel.trim()[0] || "J").toUpperCase();
+// Registered project icon (project-relative image) replaces the letter mark and favicon.
+if (settings.projectIcon) {
+  const src = `/__studio/api/projects/icon?id=${encodeURIComponent(settings.projectId)}&v=${encodeURIComponent(settings.projectIcon)}`;
+  const img = document.createElement("img");
+  img.alt = "";
+  img.src = src;
+  img.onload = () => {
+    brandLogo?.replaceChildren(img);
+    brandLogo?.classList.add("has-image");
+  };
+  const favicon = document.querySelector("link[rel=icon]");
+  if (favicon) favicon.href = src;
+}
 const foot = document.querySelector(".side-foot");
 
 function sideButton(label, key, act) {

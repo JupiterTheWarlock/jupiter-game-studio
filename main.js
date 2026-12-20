@@ -70,6 +70,7 @@ async function handleToolCall(msg) {
           name: String(args.name || ''),
           root: String(args.root || ''),
           inspectFolders: Array.isArray(args.inspectFolders) ? args.inspectFolders : undefined,
+          icon: typeof args.icon === 'string' ? args.icon : undefined,
         },
         timeoutMs: 15000,
       });

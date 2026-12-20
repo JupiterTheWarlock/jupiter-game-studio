@@ -1,124 +1,221 @@
-"""Engine-independent art inventory with Unity metadata and GUID references."""
+"""Engine-independent art inventory with Unity metadata and GUID references.
+
+The file walk lives in ``inventory.py`` (background thread + disk cache). This
+module only joins the snapshot into art rows, filters and pages them, and
+serves cached thumbnails so the grid never downloads full-size originals.
+"""
 from __future__ import annotations
+
 import hashlib
-import json
-import os
+import io
 import re
-import struct
+import threading
 from pathlib import Path
+
+import inventory
 from serve import Problem
 
-ART_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".tga", ".psd", ".svg", ".shader", ".shadergraph", ".mat", ".fbx", ".obj", ".glb", ".prefab"}
-SKIP = {".git", "library", "temp", "logs", "obj", "build", "builds", "node_modules", "__pycache__", ".vs"}
+ART_EXTS = inventory.ART_EXTS
+TYPE_GROUPS = {
+    "image": {".png", ".jpg", ".jpeg", ".webp", ".tga", ".psd", ".svg"},
+    "material": {".mat"},
+    "shader": {".shader", ".shadergraph"},
+    "prefab": {".prefab"},
+    "model": {".fbx", ".obj", ".glb"},
+}
+THUMB_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".tga", ".psd", ".gif"}
+THUMB_SIZES = (160, 320, 640)
+_THUMB_SLOTS = threading.Semaphore(4)
+_VIEW = {"key": None, "value": None}
+_VIEW_LOCK = threading.Lock()
 
-def _scan_roots(root: Path):
-    candidates=[root/x for x in ("Assets","assets","Incremental/Assets","Roguelite/Assets","res","Experiments","experiments",".workbench")]
-    found=[p for p in candidates if p.is_dir()]
-    return found or [root]
 
-def _size(path):
-    try:
-        with path.open("rb") as f:
-            head=f.read(32)
-        if head.startswith(b"\x89PNG") and len(head)>=24: return [struct.unpack(">II",head[16:24])[0],struct.unpack(">II",head[16:24])[1]]
-        if head.startswith(b"GIF") and len(head)>=10: return [int.from_bytes(head[6:8],"little"),int.from_bytes(head[8:10],"little")]
-        if head.startswith(b"\xff\xd8"):
-            with path.open("rb") as f:
-                f.read(2)
-                while True:
-                    marker=f.read(2)
-                    if len(marker)<2: break
-                    if marker[0]!=0xff: continue
-                    length=int.from_bytes(f.read(2),"big")
-                    if marker[1] in range(0xc0,0xc4) or marker[1] in range(0xc5,0xc8) or marker[1] in range(0xc9,0xcc) or marker[1] in range(0xcd,0xd0):
-                        f.read(1); return [int.from_bytes(f.read(2),"big"),int.from_bytes(f.read(2),"big")]
-                    f.seek(max(0,length-2),1)
-    except OSError: pass
+def _engine(root: Path):
+    version = next((p for p in (root / "ProjectSettings" / "ProjectVersion.txt", root / "Incremental/ProjectSettings/ProjectVersion.txt", root / "Roguelite/ProjectSettings/ProjectVersion.txt") if p.is_file()), None)
+    godot = next((p for p in (root / "project.godot", root / "Incremental/project.godot") if p.is_file()), None)
+    if version:
+        text = version.read_text(encoding="utf-8-sig", errors="ignore")
+        vm = re.search(r"m_EditorVersion:\s*(.+)", text)
+        scenes = []
+        build = version.parent / "EditorBuildSettings.asset"
+        if build.is_file():
+            scenes = re.findall(r"path:\s*(.+)", build.read_text(encoding="utf-8-sig", errors="ignore"))
+        return {"kind": "Unity", "version": vm.group(1).strip() if vm else None, "scenes": scenes}
+    if godot:
+        text = godot.read_text(encoding="utf-8-sig", errors="ignore")
+        vm = re.search(r"config/version=\"([^\"]+)", text)
+        return {"kind": "Godot", "version": vm.group(1) if vm else None}
+    return {"kind": "Unknown", "version": None}
+
+
+def _canonical(root: Path):
+    for rel in ("Docs/Shared/canonical-registry.json", ".workbench/canonical-registry.json", "canonical-registry.json"):
+        if (root / rel).is_file():
+            return rel
     return None
 
-def _meta(path):
-    meta=path.with_name(path.name+".meta")
-    if not meta.is_file(): return {"hasMeta":False}
-    try: text=meta.read_text(encoding="utf-8-sig",errors="ignore")
-    except OSError: return {"hasMeta":False}
-    out={"hasMeta":True}
-    m=re.search(r"^guid:\s*([0-9a-f]+)",text,re.I|re.M)
-    if m: out["guid"]=m.group(1)
-    for key in ("textureType","spriteMode","spritePixelsToUnits","maxTextureSize","filterMode","textureCompression","alphaIsTransparency"):
-        m=re.search(rf"^\s*{re.escape(key)}:\s*(.+?)\s*$",text,re.M)
-        if m: out[key]=m.group(1).strip()
+
+def _view(board):
+    """Join the index snapshot into art rows; memoized per index version."""
+    index = inventory.get(board)
+    version, entries, meta, refs, dims = index.snapshot()
+    key = (str(index.root), version)
+    with _VIEW_LOCK:
+        if _VIEW["key"] == key:
+            return _VIEW["value"]
+    root = index.root
+    engine = _engine(root)
+    referrers: dict[str, list] = {}
+    for rel, (_, _, guids) in refs.items():
+        for guid in guids:
+            referrers.setdefault(guid, []).append(rel)
+    rows = []
+    for rel, (ext, size, mtime_ns, scope, kind, meta_mtime) in entries.items():
+        if ext not in ART_EXTS:
+            continue
+        info = (meta.get(rel) or [None, {}])[1] if meta_mtime is not None else {}
+        guid = info.get("guid")
+        users = referrers.get(guid.lower(), []) if guid else []
+        users = [u for u in users if u != rel]
+        if kind != "engine":
+            state = "outside"
+        else:
+            state = "engine-referenced" if users else "orphan"
+        anomalies = ["missing-meta"] if kind == "engine" and engine["kind"] == "Unity" and meta_mtime is None else []
+        d = dims.get(rel)
+        rows.append({
+            "path": rel, "name": rel.rsplit("/", 1)[-1], "extension": ext, "bytes": size,
+            "modified": mtime_ns / 1e9, "scope": scope, "kind": kind,
+            "dimensions": d[2] if d and d[0] == size and d[1] == mtime_ns else None,
+            "guid": guid, "referenceCount": len(users), "engineStatus": state, "anomalies": anomalies,
+            "_meta": info, "_refs": users,
+        })
+    rows.sort(key=lambda r: r["path"].lower())
+    value = {"rows": rows, "by_path": {r["path"]: r for r in rows}, "engine": engine, "canonical": _canonical(root), "entries": entries}
+    with _VIEW_LOCK:
+        _VIEW["key"], _VIEW["value"] = key, value
+    return value
+
+
+def _public(row):
+    return {k: v for k, v in row.items() if not k.startswith("_")}
+
+
+def _filter(view, query):
+    scope = query.get("scope", "@engine")
+    group = TYPE_GROUPS.get(query.get("type") or "")
+    state = query.get("state") or ""
+    term = (query.get("q") or "").strip().lower()
+    out = []
+    for row in view["rows"]:
+        e = view["entries"].get(row["path"])
+        if e is None or not inventory.match_scope(e, scope):
+            continue
+        if group and row["extension"] not in group:
+            continue
+        if state == "missing-meta":
+            if "missing-meta" not in row["anomalies"]:
+                continue
+        elif state and row["engineStatus"] != state:
+            continue
+        if term and term not in row["path"].lower():
+            continue
+        out.append(row)
+    sort = query.get("sort") or "path"
+    if sort == "modified":
+        out.sort(key=lambda r: -r["modified"])
+    elif sort == "size":
+        out.sort(key=lambda r: -r["bytes"])
     return out
 
-def _engine(root):
-    version=next((p for p in (root/"ProjectSettings"/"ProjectVersion.txt", root/"Incremental/ProjectSettings/ProjectVersion.txt", root/"Roguelite/ProjectSettings/ProjectVersion.txt") if p.is_file()), root/"ProjectSettings"/"ProjectVersion.txt")
-    godot=next((p for p in (root/"project.godot", root/"Incremental/project.godot") if p.is_file()), root/"project.godot")
-    if version.is_file():
-        text=version.read_text(encoding="utf-8-sig",errors="ignore")
-        vm=re.search(r"m_EditorVersion:\s*(.+)",text)
-        scenes=[]; build=version.parent/"EditorBuildSettings.asset"
-        if build.is_file(): scenes=re.findall(r"path:\s*(.+)",build.read_text(encoding="utf-8-sig",errors="ignore"))
-        return {"kind":"Unity","version":vm.group(1).strip() if vm else None,"scenes":scenes}
-    if godot.is_file():
-        text=godot.read_text(encoding="utf-8-sig",errors="ignore")
-        vm=re.search(r"config/version=\"([^\"]+)",text)
-        return {"kind":"Godot","version":vm.group(1) if vm else None}
-    return {"kind":"Unknown","version":None}
 
-def _collect(board):
-    root=Path(board.root).resolve(); assets=[]; guid_by_path={}; files=[]; fingerprint=hashlib.sha256()
-    seen=set(); visited=0
-    for scan_root in _scan_roots(root):
-      for current, dirs, names in os.walk(scan_root):
-        dirs[:] = [d for d in dirs if d.lower() not in SKIP and not d.startswith(".")]
-        for name in names:
-            p=Path(current)/name
-            rel=p.relative_to(root).as_posix()
-            if rel in seen: continue
-            seen.add(rel); visited += 1
-            if visited > 50000: break
-            try: st=p.stat()
-            except OSError: continue
-            if p.suffix.lower() in ART_EXTS:
-                info=_meta(p); guid=info.get("guid")
-                if guid: guid_by_path[guid]=rel
-                item={"path":rel,"name":p.name,"extension":p.suffix.lower(),"bytes":st.st_size,"modified":st.st_mtime,"dimensions":_size(p),"meta":info,"references":[]}
-                assets.append(item)
-            if p.suffix.lower() in {".unity",".prefab",".asset",".mat",".controller",".tscn",".tres"}: files.append((rel,p))
-            fingerprint.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}\n".encode())
-        if visited > 50000: break
-      if visited > 50000: break
-    for rel,p in files:
-        try: text=p.read_text(encoding="utf-8-sig",errors="ignore")
-        except OSError: continue
-        for guid in set(re.findall(r"guid:\s*([0-9a-f]{32})",text,re.I)):
-            target=guid_by_path.get(guid)
-            if target:
-                next(x for x in assets if x["path"]==target)["references"].append(rel)
-    canonical=None
-    for rel in ("Docs/Shared/canonical-registry.json",".workbench/canonical-registry.json","canonical-registry.json"):
-        if (root/rel).is_file(): canonical=rel; break
-    for item in assets:
-        refs=item["references"]; item["referenceCount"]=len(refs); item["engineStatus"]="engine-referenced" if refs else "orphan"
-        if not item["meta"].get("hasMeta") and _engine(root)["kind"]=="Unity": item["anomalies"]=["missing-meta"]
-        else: item["anomalies"]=[]
-    assets.sort(key=lambda x:x["path"].lower())
-    return {"engine":_engine(root),"assets":assets[:10000],"total":len(assets),"referenced":sum(bool(a["references"]) for a in assets),"orphans":sum(not a["references"] for a in assets),"canonicalRegistry":canonical,"fingerprint":fingerprint.hexdigest()}
+def _facets(view, query):
+    scope = query.get("scope", "@engine")
+    in_scope = [r for r in view["rows"] if inventory.match_scope(view["entries"][r["path"]], scope)]
+    types = {name: sum(r["extension"] in exts for r in in_scope) for name, exts in TYPE_GROUPS.items()}
+    states = {
+        "engine-referenced": sum(r["engineStatus"] == "engine-referenced" for r in in_scope),
+        "orphan": sum(r["engineStatus"] == "orphan" for r in in_scope),
+        "outside": sum(r["engineStatus"] == "outside" for r in in_scope),
+        "missing-meta": sum(bool(r["anomalies"]) for r in in_scope),
+    }
+    return {"scopes": inventory.scope_facets(view["entries"], ART_EXTS), "types": types, "states": states, "inScope": len(in_scope)}
 
-def _cache(board):
-    key=hashlib.sha256(str(Path(board.root).resolve()).encode()).hexdigest()[:20]
-    return Path.home()/".jupiter-game-studio"/"cache"/key/"art.json"
 
-def collect(board, force=False):
-    path=_cache(board); path.parent.mkdir(parents=True,exist_ok=True)
-    if not force and path.is_file():
-        try:
-            saved=json.loads(path.read_text(encoding="utf-8")); current=_collect(board)
-            if saved.get("fingerprint")==current.get("fingerprint"): return saved
-        except (OSError,ValueError): pass
-    result=_collect(board); path.write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8"); return result
+def list_assets(board, query):
+    index = inventory.get(board)
+    index.ensure()
+    view = _view(board)
+    matched = _filter(view, query)
+    page, offset, limit = inventory.paginate(matched, query)
+    rows = view["rows"]
+    return {
+        "engine": view["engine"], "canonicalRegistry": view["canonical"], "scan": index.status(),
+        "total": len(rows), "referenced": sum(r["engineStatus"] == "engine-referenced" for r in rows),
+        "orphans": sum(r["engineStatus"] == "orphan" for r in rows),
+        "matched": len(matched), "offset": offset, "limit": limit,
+        "items": [_public(r) for r in page], "facets": _facets(view, query),
+    }
+
+
+def detail(board, rel):
+    view = _view(board)
+    row = view["by_path"].get(rel)
+    if row is None:
+        raise Problem("资产不在索引中，请重新扫描。", 404)
+    dims = row["dimensions"] or inventory.get(board).dimensions(rel)
+    return {**_public(row), "dimensions": dims, "meta": row["_meta"], "references": row["_refs"]}
+
+
+def thumbnail(board, rel, width):
+    path = board.file(rel)
+    ext = path.suffix.lower()
+    if ext == ".svg":
+        return path.read_bytes(), "image/svg+xml"
+    if ext not in THUMB_EXTS:
+        raise Problem("此类型没有缩略图。", 415)
+    size = min(THUMB_SIZES, key=lambda s: abs(s - width))
+    st = path.stat()
+    digest = hashlib.sha1(f"{rel}:{st.st_size}:{st.st_mtime_ns}:{size}".encode()).hexdigest()
+    target = inventory.cache_dir(board.root) / "thumbs" / digest[:2] / (digest + ".webp")
+    if target.is_file():
+        return target.read_bytes(), "image/webp"
+    try:
+        from PIL import Image
+    except ImportError:
+        return path.read_bytes(), {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}.get(ext, "image/png")
+    with _THUMB_SLOTS:
+        with Image.open(path) as image:
+            image.draft("RGB", (size, size))
+            image.thumbnail((size, size))
+            if image.mode not in ("RGB", "RGBA"):
+                image = image.convert("RGBA")
+            buffer = io.BytesIO()
+            image.save(buffer, "WEBP", quality=82, method=4)
+    data = buffer.getvalue()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(target)
+    return data, "image/webp"
+
 
 def request(board, route, query, payload):
-    if route in {"assets","status"} and payload is None: return collect(board,False)
-    if route in {"collect","scan"} and payload is not None: return collect(board,True)
-    if route=="badge" and payload is None: return {"count":collect(board,False).get("total",0)}
-    raise Problem("美术接口不存在。",404)
+    if route == "assets" and payload is None:
+        return list_assets(board, query)
+    if route == "status" and payload is None:
+        return inventory.get(board).status()
+    if route == "detail" and payload is None:
+        return detail(board, query.get("path", ""))
+    if route == "thumb" and payload is None:
+        try:
+            width = int(query.get("w") or 160)
+        except ValueError:
+            width = 160
+        return thumbnail(board, query.get("path", ""), width)
+    if route in {"collect", "scan"} and payload is not None:
+        inventory.get(board).refresh()
+        return inventory.get(board).status()
+    if route == "badge" and payload is None:
+        return {"count": len(_view(board)["rows"])}
+    raise Problem("美术接口不存在。", 404)

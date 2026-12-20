@@ -46,6 +46,19 @@ def cache_dir(root) -> Path:
     return CACHE_HOME / key
 
 
+def muted_scopes(root) -> list[str]:
+    """Read optional weak-display scopes from project-local workbench config."""
+    path = Path(root).resolve() / ".workbench" / "studio.json"
+    try: data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError): return []
+    values = ((data.get("inventory") or {}).get("muted") if isinstance(data, dict) else None)
+    if not isinstance(values, list): return []
+    out = []
+    for value in values:
+        if isinstance(value, str) and value.strip(): out.append(value.strip().replace("\\", "/").strip("/"))
+    return out
+
+
 def _is_link(entry) -> bool:
     try:
         if entry.is_symlink():

@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import struct
+import subprocess
 import threading
 import webbrowser
 from pathlib import Path
@@ -28,6 +31,76 @@ MANIFESTS = (
 )
 _VIEW = {"key": None, "value": None}
 _VIEW_LOCK = threading.Lock()
+_AUDIO_CACHE_LOCK = threading.Lock()
+_AUDIO_CACHE = {}
+MUSIC_SECONDS = 20.0
+_WAVE_BUCKETS = 48
+
+
+def _audio_cache_path(board):
+    return inventory.cache_dir(board.root) / "audio-metadata.json"
+
+
+def _load_audio_cache(board):
+    key = str(Path(board.root).resolve())
+    with _AUDIO_CACHE_LOCK:
+        if key in _AUDIO_CACHE: return _AUDIO_CACHE[key]
+        path = _audio_cache_path(board)
+        try: data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError): data = {}
+        _AUDIO_CACHE[key] = data
+        return data
+
+
+def _save_audio_cache(board, data):
+    path = _audio_cache_path(board); path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _wav_metrics(path):
+    try:
+        with path.open("rb") as fh:
+            if fh.read(4) != b"RIFF" or fh.read(4) is None or fh.read(4) != b"WAVE": return None
+            rate = channels = bits = data_size = None
+            while True:
+                chunk = fh.read(8)
+                if len(chunk) < 8: break
+                name, size = chunk[:4], struct.unpack("<I", chunk[4:])[0]
+                if name == b"fmt ":
+                    fmt = fh.read(size); channels = struct.unpack("<H", fmt[2:4])[0]; rate = struct.unpack("<I", fmt[4:8])[0]; bits = struct.unpack("<H", fmt[14:16])[0]
+                elif name == b"data": data_size = size; fh.seek(size, 1)
+                else: fh.seek(size, 1)
+                if rate and channels and bits and data_size is not None: break
+            if not rate or not channels or not bits or data_size is None: return None
+            duration = data_size / max(1, rate * channels * bits / 8)
+            return {"duration": duration, "waveform": None}
+    except (OSError, struct.error): return None
+
+
+def audio_metrics(board, rel):
+    path = board.file(rel)
+    if path.suffix.lower() == ".odb": return {"duration": None, "waveform": None, "category": "openDAW"}
+    try: st = path.stat()
+    except OSError: raise Problem("音频文件不存在", 404)
+    cache = _load_audio_cache(board); key = rel.replace("\\", "/")
+    stamp = [st.st_size, st.st_mtime_ns]
+    item = cache.get(key)
+    if isinstance(item, dict) and item.get("stamp") == stamp: return item.get("metrics", {})
+    metrics = None
+    probe = shutil.which("ffprobe")
+    if probe:
+        try:
+            result = subprocess.run([probe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], capture_output=True, text=True, timeout=8)
+            value = float((result.stdout or "").strip())
+            if value >= 0: metrics = {"duration": value, "waveform": None}
+        except (OSError, ValueError, subprocess.SubprocessError): pass
+    if metrics is None and path.suffix.lower() == ".wav": metrics = _wav_metrics(path)
+    metrics = metrics or {"duration": None, "waveform": None}
+    metrics["category"] = "music" if metrics.get("duration") is not None and metrics["duration"] >= MUSIC_SECONDS else "sound" if metrics.get("duration") is not None else "unknown"
+    with _AUDIO_CACHE_LOCK: cache[key] = {"stamp": stamp, "metrics": metrics}; _save_audio_cache(board, cache)
+    return metrics
 
 
 def _references(root: Path):
@@ -136,6 +209,8 @@ def list_assets(board, query):
 
 
 def request(board, route, query, payload):
+    if route == "metrics" and payload is None:
+        return audio_metrics(board, query.get("path", ""))
     if route in {"assets", "list"} and payload is None:
         return list_assets(board, query)
     if route == "status" and payload is None:

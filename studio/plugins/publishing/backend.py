@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone, timedelta
 import webbrowser
 from functools import lru_cache
 from pathlib import Path
@@ -47,6 +48,10 @@ KEY_FIELD_ALIASES = {
     "checkedAt": ("最近核查时间", "checkedAt", "checked_at"),
 }
 KEY_EDITABLE = ("status", "recipient", "channel", "profile", "contact", "method", "sentAt", "notes")
+KEY_ISSUEABLE = ("recipient", "profile", "channel", "contact", "method", "sentAt", "notes")
+KEY_STATUS_VALUES = {"sent": "已发", "reserved": "预留", "unissued": "未发"}
+FOLLOWUP_SENT_DAYS = 3
+FOLLOWUP_RESERVED_DAYS = 7
 
 
 def _key_value(row, name):
@@ -139,6 +144,8 @@ def _key_row(row, index):
     raw_key = _key_value(row, "steamKey")
     number = _key_value(row, "number") or str(index + 1)
     status = _key_status(_key_value(row, "status"))
+    activation = _key_activation_status(_key_value(row, "activationStatus"))
+    lifecycle = "activated" if activation == "activated" else status
     return {
         "id": number,
         "number": number,
@@ -146,6 +153,7 @@ def _key_row(row, index):
         "steamKey": raw_key,
         "maskedKey": _mask_key(raw_key),
         "status": status,
+        "lifecycle": lifecycle,
         "statusLabel": _key_status_label(status),
         "recipient": _key_value(row, "recipient"),
         "profile": _key_value(row, "profile"),
@@ -154,7 +162,7 @@ def _key_row(row, index):
         "method": _key_value(row, "method"),
         "sentAt": _key_value(row, "sentAt"),
         "notes": _key_value(row, "notes"),
-        "activationStatus": _key_activation_status(_key_value(row, "activationStatus")),
+        "activationStatus": activation,
         "activationStatusLabel": _key_activation_label(_key_value(row, "activationStatus")),
         "activationTime": _key_value(row, "activationTime"),
         "checkedAt": _key_value(row, "checkedAt"),
@@ -188,7 +196,44 @@ def _key_summary(rows):
         item[status] += 1
         if row.get("activationStatus") == "activated":
             item["activated"] += 1
+    now = datetime.now(timezone.utc)
+    followup = {"sentOverdue": 0, "reservedOverdue": 0, "missingContact": 0, "total": 0}
+    for row in rows:
+        if row["status"] in {"sent", "reserved"}:
+            value = row.get("sentAt") or ""
+            parsed = _parse_key_date(value)
+            if parsed is not None:
+                age = now - parsed
+                if row["status"] == "sent" and age >= timedelta(days=FOLLOWUP_SENT_DAYS):
+                    followup["sentOverdue"] += 1
+                if row["status"] == "reserved" and age >= timedelta(days=FOLLOWUP_RESERVED_DAYS):
+                    followup["reservedOverdue"] += 1
+            if not row.get("contact", "").strip():
+                followup["missingContact"] += 1
+    followup["total"] = followup["sentOverdue"] + followup["reservedOverdue"] + followup["missingContact"]
+    summary["followup"] = followup
     return summary
+
+
+def _parse_key_date(value):
+    """Parse common ledger date values. Unknown formats are intentionally ignored."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    for candidate in (text, text.replace("/", "-")):
+        try:
+            parsed = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
+        except ValueError:
+            pass
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d", "%Y/%m/%d %H:%M:%S"):
+        try:
+            return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    return None
 
 
 def key_activation_check(board):
@@ -308,10 +353,80 @@ def key_ledger(board, payload=None):
             field = next((name for name in KEY_FIELD_ALIASES[logical] if name in row), None)
             if field is None:
                 continue
-            row[field] = {"sent": "已发", "reserved": "预留", "unissued": "未发"}.get(value, value) if logical == "status" else value
+            row[field] = KEY_STATUS_VALUES.get(value, value) if logical == "status" else value
     with getattr(board, "lock", _NullLock()):
         _write_key_ledger(path, raw_rows, fields)
     return key_ledger(board)
+
+
+def issue_keys(board, payload):
+    """Reserve or send the next available keys in one revision-checked write."""
+    if not isinstance(payload, dict):
+        raise Problem("Key 发放参数无效")
+    manifest_path = board.root / MANIFEST
+    manifest = {}
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text("utf-8-sig"))
+        except (OSError, ValueError):
+            pass
+    path = _key_ledger_path(board.root, manifest)
+    if path is None:
+        raise Problem("找不到 Key 台账", 404)
+    revision = payload.get("revision")
+    if not isinstance(revision, str) or revision != _key_revision(path):
+        raise Problem("Key 台账已变化，请刷新后再发放", 409)
+    kind = str(payload.get("type") or "").strip()
+    if not kind:
+        raise Problem("请选择 Key 类型")
+    mode = str(payload.get("mode") or "send").lower()
+    if mode not in {"send", "reserve"}:
+        raise Problem("发放方式无效")
+    names = payload.get("names")
+    if names is None:
+        try:
+            count = max(1, min(500, int(payload.get("count") or 1)))
+        except (TypeError, ValueError):
+            count = 1
+        names = [str(payload.get("recipient") or "").strip()] * count
+    if not isinstance(names, list) or not names or len(names) > 500:
+        raise Problem("领取人列表无效")
+    names = [str(name or "").strip() for name in names]
+    sent_at = str(payload.get("sentAt") or datetime.now().date().isoformat())
+    fields_payload = payload.get("fields") if isinstance(payload.get("fields"), dict) else {}
+    raw_rows, fields = _read_key_ledger(path)
+    available = []
+    for index, row in enumerate(raw_rows):
+        number = _key_value(row, "number") or str(index + 1)
+        if _key_type(row).lower() == kind.lower() and _key_status(_key_value(row, "status")) == "unissued":
+            available.append((number, row))
+    if len(available) < len(names):
+        raise Problem(f"{kind} 可发库存不足", 409)
+    updates = []
+    for (number, row), recipient in zip(available, names):
+        updates.append({"id": number, "key": _key_value(row, "steamKey")})
+        status_field = next((name for name in KEY_FIELD_ALIASES["status"] if name in row), None)
+        if status_field:
+            row[status_field] = KEY_STATUS_VALUES["sent" if mode == "send" else "reserved"]
+        values = {**fields_payload, "recipient": recipient}
+        if mode == "send":
+            values["sentAt"] = sent_at
+        for logical, value in values.items():
+            if logical not in KEY_ISSUEABLE or not isinstance(value, str) or len(value) > 2000:
+                continue
+            field = next((name for name in KEY_FIELD_ALIASES[logical] if name in row), None)
+            if field:
+                row[field] = value
+    with getattr(board, "lock", _NullLock()):
+        if revision != _key_revision(path):
+            raise Problem("Key 台账已变化，请刷新后再发放", 409)
+        _write_key_ledger(path, raw_rows, fields)
+    result = key_ledger(board)
+    chosen = {item["id"]: item for item in result["rows"]}
+    for item in updates:
+        item.update({"maskedKey": chosen[item["id"]]["maskedKey"], "status": chosen[item["id"]]["status"]})
+    result["issued"] = updates
+    return result
 
 
 class _NullLock:
@@ -732,6 +847,8 @@ def target_slots(manifest, target):
 def request(board, route, query, payload):
     if route == "keys":
         return key_ledger(board, payload)
+    if route == "keys-issue" and payload is not None:
+        return issue_keys(board, payload)
     if route == "keys-check" and payload is not None:
         return key_activation_check(board)
     if route == "locate" and payload is not None:

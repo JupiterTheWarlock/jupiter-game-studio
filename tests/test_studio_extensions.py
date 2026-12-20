@@ -54,6 +54,15 @@ class StudioExtensionsTest(unittest.TestCase):
             self.assertEqual(audio.request(files, "assets", {}, None)["total"], 0)
             self.assertEqual(art.request(files, "assets", {}, None)["total"], 0)
 
+    def test_optional_muted_inventory_scopes(self):
+        import inventory
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / ".workbench" / "studio.json"
+            config.parent.mkdir()
+            config.write_text(json.dumps({"inventory": {"muted": ["Roguelite/Assets", "Experiments\\QA", 3]}}), encoding="utf-8")
+            self.assertEqual(inventory.muted_scopes(root), ["Roguelite/Assets", "Experiments/QA"])
+
     def test_art_guid_alignment_and_audio_status(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -83,10 +83,15 @@ def _view(board):
             state = "engine-referenced" if users else "orphan"
         anomalies = ["missing-meta"] if kind == "engine" and engine["kind"] == "Unity" and meta_mtime is None else []
         d = dims.get(rel)
+        dimensions = d[2] if d and d[0] == size and d[1] == mtime_ns else None
+        if dimensions and info:
+            try: max_size = int(info.get("maxTextureSize") or 2048)
+            except (TypeError, ValueError): max_size = 2048
+            if max(dimensions) > max_size: anomalies.append("oversized")
         rows.append({
             "path": rel, "name": rel.rsplit("/", 1)[-1], "extension": ext, "bytes": size,
             "modified": mtime_ns / 1e9, "scope": scope, "kind": kind,
-            "dimensions": d[2] if d and d[0] == size and d[1] == mtime_ns else None,
+            "dimensions": dimensions,
             "guid": guid, "referenceCount": len(users), "engineStatus": state, "anomalies": anomalies,
             "_meta": info, "_refs": users,
         })
@@ -116,6 +121,9 @@ def _filter(view, query):
         if state == "missing-meta":
             if "missing-meta" not in row["anomalies"]:
                 continue
+        elif state == "oversized":
+            if "oversized" not in row["anomalies"]:
+                continue
         elif state and row["engineStatus"] != state:
             continue
         if term and term not in row["path"].lower():
@@ -138,6 +146,7 @@ def _facets(view, query):
         "orphan": sum(r["engineStatus"] == "orphan" for r in in_scope),
         "outside": sum(r["engineStatus"] == "outside" for r in in_scope),
         "missing-meta": sum(bool(r["anomalies"]) for r in in_scope),
+        "oversized": sum("oversized" in r["anomalies"] for r in in_scope),
     }
     return {"scopes": inventory.scope_facets(view["entries"], ART_EXTS), "types": types, "states": states, "inScope": len(in_scope)}
 

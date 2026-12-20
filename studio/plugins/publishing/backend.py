@@ -1,6 +1,7 @@
 """Read the locked publishing slots and social outreach materials. This module has no remote or upload API."""
 
 import hashlib
+import csv
 import html
 import json
 import os
@@ -26,6 +27,224 @@ COPY_SECTIONS = {
     "main": ("02", "03"),
     "demo": ("04", "05"),
 }
+
+KEY_FIELD_ALIASES = {
+    "number": ("编号", "number", "id", "key_id"),
+    "type": ("序列号类型与标签", "type", "kind"),
+    "steamKey": ("Steam序列号", "steamKey", "key", "serial"),
+    "status": ("当前状态", "status", "state"),
+    "channel": ("分配活动/渠道", "channel", "campaign"),
+    "recipient": ("领取人昵称", "recipient", "recipientName", "winner"),
+    "profile": ("主页链接", "profile", "profileUrl", "url"),
+    "contact": ("联系方式与互动状态", "contact", "contactStatus"),
+    "method": ("派发方式", "method", "deliveryMethod"),
+    "sentAt": ("实际发送时间", "sentAt", "sent_at", "sent"),
+    "notes": ("备注", "notes", "note", "remark"),
+}
+KEY_EDITABLE = ("status", "recipient", "channel", "profile", "contact", "method", "sentAt", "notes")
+
+
+def _key_value(row, name):
+    for field in KEY_FIELD_ALIASES[name]:
+        if field in row:
+            return str(row.get(field) or "")
+    return ""
+
+
+def _key_type(row):
+    value = _key_value(row, "type")
+    match = re.search(r"\b(Giveaway|Press)\b", value, re.I)
+    return match.group(1).title() if match else (value or "Other")
+
+
+def _key_status(value):
+    value = str(value or "").strip()
+    if "已发" in value or "已发送" in value or "sent" in value.lower():
+        return "sent"
+    if "预留" in value or "待发" in value or "锁定" in value or "reserved" in value.lower():
+        return "reserved"
+    return "unissued"
+
+
+def _key_status_label(value):
+    return {"sent": "已发", "reserved": "预留", "unissued": "未发"}[_key_status(value)]
+
+
+def _key_ledger_path(root, manifest=None):
+    root = Path(root).resolve()
+    configured = ((manifest or {}).get("keys") or {}).get("ledger")
+    candidates = []
+    if isinstance(configured, str) and configured.strip():
+        candidates.append(root / configured)
+    workbench = root / ".workbench"
+    if workbench.is_dir():
+        candidates.extend(sorted(workbench.rglob("*keys*.csv")))
+        candidates.extend(sorted(workbench.rglob("*keys*.json")))
+    experiments = root / "Experiments" / "Publishing"
+    if experiments.is_dir():
+        candidates.extend(sorted(experiments.rglob("steam-keys-master*.csv")))
+        candidates.extend(sorted(experiments.rglob("*keys*.csv")))
+        candidates.extend(sorted(experiments.rglob("*keys*.json")))
+    seen = set()
+    for path in candidates:
+        try:
+            path = path.resolve()
+            if path in seen or not path.is_file() or not path.is_relative_to(root):
+                continue
+            seen.add(path)
+            if path.suffix.lower() in {".csv", ".json"}:
+                return path
+        except OSError:
+            continue
+    return None
+
+
+def _read_key_ledger(path):
+    if path.suffix.lower() == ".json":
+        data = json.loads(path.read_text("utf-8-sig"))
+        if isinstance(data, dict):
+            rows = data.get("keys") if isinstance(data.get("keys"), list) else data.get("rows")
+        else:
+            rows = data
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise Problem("Key 台账格式无效")
+        return rows, list(rows[0]) if rows else []
+    with path.open("r", encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        fields = list(reader.fieldnames or [])
+        if not fields:
+            raise Problem("Key 台账缺少列名")
+        return list(reader), fields
+
+
+def _key_row(row, index):
+    raw_key = _key_value(row, "steamKey")
+    number = _key_value(row, "number") or str(index + 1)
+    status = _key_status(_key_value(row, "status"))
+    return {
+        "id": number,
+        "number": number,
+        "type": _key_type(row),
+        "steamKey": raw_key,
+        "maskedKey": _mask_key(raw_key),
+        "status": status,
+        "statusLabel": _key_status_label(status),
+        "recipient": _key_value(row, "recipient"),
+        "profile": _key_value(row, "profile"),
+        "channel": _key_value(row, "channel"),
+        "contact": _key_value(row, "contact"),
+        "method": _key_value(row, "method"),
+        "sentAt": _key_value(row, "sentAt"),
+        "notes": _key_value(row, "notes"),
+    }
+
+
+def _mask_key(value):
+    value = str(value or "")
+    if len(value) <= 10:
+        return "•" * len(value)
+    parts = value.split("-")
+    if len(parts) >= 3:
+        return f"{parts[0]}-•••••-{parts[-1]}"
+    return value[:5] + "-•••••-" + value[-5:]
+
+
+def _key_revision(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _key_summary(rows):
+    summary = {"total": len(rows), "sent": 0, "reserved": 0, "unissued": 0, "byType": {}}
+    for row in rows:
+        status = row["status"]
+        summary[status] += 1
+        kind = row["type"]
+        item = summary["byType"].setdefault(kind, {"total": 0, "sent": 0, "reserved": 0, "unissued": 0})
+        item["total"] += 1
+        item[status] += 1
+    return summary
+
+
+def _write_key_ledger(path, raw_rows, fields):
+    if path.suffix.lower() == ".json":
+        try:
+            previous = json.loads(path.read_text("utf-8-sig"))
+        except (OSError, ValueError):
+            previous = None
+        if isinstance(previous, dict) and isinstance(previous.get("keys"), list):
+            data = {**previous, "keys": raw_rows}
+        elif isinstance(previous, dict) and isinstance(previous.get("rows"), list):
+            data = {**previous, "rows": raw_rows}
+        else:
+            data = raw_rows
+        payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+        encoding = "utf-8"
+    else:
+        handle = tempfile.NamedTemporaryFile("w", encoding="utf-8-sig", newline="", dir=path.parent, delete=False)
+        try:
+            writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(raw_rows)
+            handle.flush()
+            os.fsync(handle.fileno())
+        finally:
+            handle.close()
+        Path(handle.name).replace(path)
+        return
+    with tempfile.NamedTemporaryFile("w", encoding=encoding, dir=path.parent, delete=False) as handle:
+        handle.write(payload)
+        handle.flush()
+        os.fsync(handle.fileno())
+    Path(handle.name).replace(path)
+
+
+def key_ledger(board, payload=None):
+    manifest_path = board.root / MANIFEST
+    manifest = {}
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text("utf-8-sig"))
+        except (OSError, ValueError):
+            manifest = {}
+    path = _key_ledger_path(board.root, manifest)
+    if path is None:
+        return {"state": "missing", "rows": [], "summary": _key_summary([])}
+    if payload is None:
+        raw_rows, fields = _read_key_ledger(path)
+        rows = [_key_row(row, idx) for idx, row in enumerate(raw_rows)]
+        return {"state": "ready", "path": path.relative_to(board.root).as_posix(), "revision": _key_revision(path), "fields": fields, "rows": rows, "summary": _key_summary(rows)}
+    revision = payload.get("revision")
+    if not isinstance(revision, str) or revision != _key_revision(path):
+        raise Problem("Key 台账已变化，请刷新后再保存", 409)
+    updates = payload.get("updates")
+    if not isinstance(updates, list) or len(updates) > 1500:
+        raise Problem("Key 更新内容无效")
+    raw_rows, fields = _read_key_ledger(path)
+    by_number = {_key_value(row, "number") or str(i + 1): (i, row) for i, row in enumerate(raw_rows)}
+    for update in updates:
+        if not isinstance(update, dict) or not isinstance(update.get("id"), str) or not isinstance(update.get("fields"), dict):
+            raise Problem("Key 更新内容无效")
+        item = by_number.get(update["id"])
+        if item is None:
+            raise Problem("找不到要更新的 Key")
+        _, row = item
+        for logical, value in update["fields"].items():
+            if logical not in KEY_EDITABLE or not isinstance(value, str) or len(value) > 2000:
+                raise Problem("Key 字段无效")
+            field = next((name for name in KEY_FIELD_ALIASES[logical] if name in row), None)
+            if field is None:
+                continue
+            row[field] = {"sent": "已发", "reserved": "预留", "unissued": "未发"}.get(value, value) if logical == "status" else value
+    with getattr(board, "lock", _NullLock()):
+        _write_key_ledger(path, raw_rows, fields)
+    return key_ledger(board)
+
+
+class _NullLock:
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
 
 
 def _copy_section(document, number):
@@ -437,6 +656,8 @@ def target_slots(manifest, target):
 
 
 def request(board, route, query, payload):
+    if route == "keys":
+        return key_ledger(board, payload)
     if route == "locate" and payload is not None:
         return locate_dropped_file(board, payload)
     if route == "snapshot":

@@ -24,6 +24,102 @@
   color: var(--text3);
 }
 
+.keys-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 24px 24px;
+}
+.keys-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-height: 30px;
+}
+.key-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+}
+.key-stat strong { font-size: 15px; }
+.key-stat.sent strong { color: var(--ok); }
+.key-stat.reserved strong { color: var(--warn); }
+.key-stat.unissued strong { color: var(--text2); }
+.key-stat-type { color: var(--text2); }
+.keys-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 5px;
+  font-size: 12px;
+  min-width: 1250px;
+}
+.keys-table th {
+  text-align: left;
+  color: var(--text3);
+  font-weight: 550;
+  padding: 0 8px 4px;
+  white-space: nowrap;
+}
+.keys-table td {
+  background: var(--surface);
+  padding: 7px 8px;
+  vertical-align: middle;
+  max-width: 230px;
+}
+.keys-table td:first-child { border-radius: 8px 0 0 8px; }
+.keys-table td:last-child { border-radius: 0 8px 8px 0; }
+.key-type {
+  display: inline-flex;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 11px;
+}
+.key-type-giveaway { color: var(--accent); }
+.key-type-press { color: var(--text2); }
+.key-secret { white-space: nowrap; }
+.key-secret > span { display: inline-block; min-width: 134px; }
+.key-eye, .key-copy {
+  height: 24px;
+  padding: 0 6px;
+  margin-left: 4px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line2);
+  font-size: 11px;
+}
+.key-copy:hover, .key-eye:hover { background: var(--hover); }
+.key-edit {
+  width: 100%;
+  min-width: 86px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  padding: 4px 5px;
+  font: inherit;
+}
+.key-edit:hover, .key-edit:focus {
+  border-color: var(--line2);
+  background: var(--sunk);
+  outline: none;
+}
+.key-edit.key-status { min-width: 70px; }
+.key-edit textarea, textarea.key-edit { min-height: 32px; resize: vertical; }
+.key-profile { margin-left: 4px; color: var(--accent); }
+.keys-table td:nth-child(6) .key-edit { display: block; }
+@media (max-width: 760px) {
+  .keys-wrap { padding: 4px 8px 8px; }
+  .keys-stats { overflow-x: auto; }
+}
+
 .pub {
   flex: 1;
   display: flex;

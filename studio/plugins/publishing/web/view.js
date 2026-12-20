@@ -108,7 +108,7 @@ export async function mount({ toolbar, workspace }) {
   const initParams = new URLSearchParams(location.search);
   const initZone = initParams.get("zone");
   const initSub = initParams.get("sub");
-  let zone = ["steam", "taptap", "social"].includes(initZone)
+  let zone = ["steam", "taptap", "social", "keys"].includes(initZone)
       ? initZone
       : "steam",
     steamTarget = initParams.get("target") || defaultSteamTarget,
@@ -130,6 +130,13 @@ export async function mount({ toolbar, workspace }) {
     videoFilter = "",
     chosenVideo = initParams.get("video") || "",
     utmFilter = "",
+    keyFilter = "",
+    keyTypeFilter = "all",
+    keyStatusFilter = "all",
+    bulkKeyStatus = "sent",
+    keyModel = null,
+    keyRevision = 0,
+    keyReveal = new Set(),
     customSource = "",
     chosen = "store-header",
     frame = null,
@@ -344,13 +351,14 @@ export async function mount({ toolbar, workspace }) {
 
   function controls() {
     const zoneSeg = segmented(
-      { steam: "Steam", taptap: "TapTap", social: "社媒" },
+      { steam: "Steam", taptap: "TapTap", social: "社媒", keys: "Key" },
       zone,
       (nextZone) => {
         if (zone === nextZone) return;
         zone = nextZone;
         controls();
         if (zone === "social") return renderSocial();
+        if (zone === "keys") return renderKeys();
         if (zone === "taptap" && !isTaptapEnabled()) {
           paint();
           return;
@@ -366,6 +374,40 @@ export async function mount({ toolbar, workspace }) {
     }
 
     toolbar.replaceChildren(zoneSeg);
+
+    if (zone === "keys") {
+      toolbar.append(
+        segmented({ all: "全部", Giveaway: "Giveaway", Press: "Press" }, keyTypeFilter, (v) => {
+          keyTypeFilter = v;
+          paintKeys();
+        }),
+        segmented({ all: "全部", sent: "已发", reserved: "预留·待发", unissued: "未发" }, keyStatusFilter, (v) => {
+          keyStatusFilter = v;
+          paintKeys();
+        }),
+        el("div", null, "grow"),
+      );
+      const search = el("input");
+      search.type = "search";
+      search.placeholder = "搜索编号、领取人、渠道或备注";
+      search.value = keyFilter;
+      search.oninput = () => {
+        keyFilter = search.value;
+        paintKeys();
+      };
+      toolbar.append(searchBox(search));
+      const bulk = el("select", null, "picker");
+      for (const [value, label] of [["sent", "批量设为已发"], ["reserved", "批量设为预留"], ["unissued", "批量设为未发"]]) bulk.append(new Option(label, value));
+      bulk.value = bulkKeyStatus;
+      bulk.onchange = () => (bulkKeyStatus = bulk.value);
+      toolbar.append(bulk, button("应用", () => {
+        const selected = new Set([...workspace.querySelectorAll(".key-select:checked")].map((node) => node.dataset.keyId));
+        if (!selected.size) return notify("请先勾选 Key");
+        for (const node of workspace.querySelectorAll(".key-status")) if (selected.has(node.dataset.keyId)) node.value = bulkKeyStatus;
+      }, "minor"));
+      toolbar.append(button("保存修改", saveKeys, "primary"));
+      return;
+    }
 
     if (zone === "steam") {
       toolbar.append(
@@ -1416,6 +1458,116 @@ export async function mount({ toolbar, workspace }) {
     workspace.replaceChildren(wrap);
   }
 
+  function keyInput(value, field, row) {
+    const input = el(field === "notes" ? "textarea" : "input");
+    input.className = "key-edit";
+    input.value = value || "";
+    input.dataset.field = field;
+    input.dataset.keyId = row.id;
+    input.title = field;
+    return input;
+  }
+
+  function paintKeys() {
+    if (!keyModel) return;
+    const wrap = el("div", null, "keys-wrap");
+    const summary = keyModel.summary || {};
+    const stats = el("div", null, "keys-stats");
+    for (const [label, value, cls] of [["总计", summary.total || 0, ""], ["已发", summary.sent || 0, "sent"], ["预留·待发", summary.reserved || 0, "reserved"], ["未发", summary.unissued || 0, "unissued"]]) {
+      const item = el("span", null, "key-stat " + cls);
+      item.append(el("b", label), el("strong", String(value)));
+      stats.append(item);
+    }
+    for (const kind of ["Giveaway", "Press"]) {
+      const item = summary.byType?.[kind];
+      if (item) stats.append(el("span", `${kind} 余量 ${item.unissued || 0}`, "key-stat key-stat-type"));
+    }
+    wrap.append(stats);
+    const table = el("table", null, "keys-table");
+    const head = el("thead");
+    const hr = el("tr");
+    for (const text of ["", "编号", "类型", "Steam 序列号", "状态", "领取人 / 主页", "活动/渠道", "联系方式", "派发方式", "发送时间", "备注"]) hr.append(el("th", text));
+    head.append(hr);
+    const body = el("tbody");
+    const query = keyFilter.trim().toLowerCase();
+    const rows = keyModel.rows.filter((row) => {
+      if (keyTypeFilter !== "all" && row.type !== keyTypeFilter) return false;
+      if (keyStatusFilter !== "all" && row.status !== keyStatusFilter) return false;
+      return !query || [row.number, row.recipient, row.channel, row.notes, row.contact, row.method].join(" ").toLowerCase().includes(query);
+    });
+    for (const row of rows) {
+      const tr = el("tr");
+      tr.dataset.keyId = row.id;
+      const select = el("input");
+      select.type = "checkbox";
+      select.className = "key-select";
+      select.dataset.keyId = row.id;
+      const check = el("td");
+      check.append(select);
+      tr.append(check, el("td", row.number, "mono"));
+      const type = el("span", row.type, "key-type key-type-" + row.type.toLowerCase());
+      tr.append(el("td", null).appendChild(type).parentElement);
+      const key = el("td", null, "key-secret mono");
+      const keyText = el("span", keyReveal.has(row.id) ? row.steamKey : row.maskedKey);
+      const eye = button(keyReveal.has(row.id) ? "隐藏" : "显示", () => {
+        if (keyReveal.has(row.id)) keyReveal.delete(row.id); else keyReveal.add(row.id);
+        paintKeys();
+      }, "key-eye");
+      const copy = button("复制", async () => { await copyText(row.steamKey); notify("Key 已复制"); }, "key-copy");
+      key.append(keyText, eye, copy);
+      tr.append(key);
+      const status = el("select", null, "key-edit key-status");
+      for (const [value, label] of [["sent", "已发"], ["reserved", "预留"], ["unissued", "未发"]]) status.append(new Option(label, value));
+      status.value = row.status;
+      status.dataset.field = "status";
+      status.dataset.keyId = row.id;
+      tr.append(el("td", null).appendChild(status).parentElement);
+      const recipient = el("td", null);
+      const recipientInput = keyInput(row.recipient, "recipient", row);
+      const profileInput = keyInput(row.profile, "profile", row);
+      if (row.profile) { const a = el("a", "↗", "key-profile"); a.href = row.profile; a.target = "_blank"; a.rel = "noreferrer"; recipient.append(recipientInput, a); } else recipient.append(recipientInput);
+      recipient.append(profileInput);
+      tr.append(recipient);
+      tr.append(el("td", null).appendChild(keyInput(row.channel, "channel", row)).parentElement);
+      tr.append(el("td", null).appendChild(keyInput(row.contact, "contact", row)).parentElement);
+      tr.append(el("td", null).appendChild(keyInput(row.method, "method", row)).parentElement);
+      tr.append(el("td", null).appendChild(keyInput(row.sentAt, "sentAt", row)).parentElement);
+      tr.append(el("td", null).appendChild(keyInput(row.notes, "notes", row)).parentElement);
+      body.append(tr);
+    }
+    table.append(head, body);
+    wrap.append(table);
+    workspace.replaceChildren(wrap);
+  }
+
+  async function saveKeys() {
+    if (!keyModel) return;
+    const updates = [];
+    for (const tr of workspace.querySelectorAll(".keys-table tbody tr")) {
+      const fields = {};
+      for (const input of tr.querySelectorAll("[data-field]")) {
+        if (input.type === "checkbox") continue;
+        const original = keyModel.rows.find((row) => row.id === input.dataset.keyId);
+        if (original && String(input.value) !== String(original[input.dataset.field] || (input.dataset.field === "status" ? original.status : ""))) fields[input.dataset.field] = input.value;
+      }
+      if (Object.keys(fields).length) updates.push({ id: tr.dataset.keyId, fields });
+    }
+    if (!updates.length) return notify("没有需要保存的修改");
+    keyModel = await api("publishing/keys", { revision: keyModel.revision, updates });
+    notify(`已保存 ${updates.length} 枚 Key`);
+    controls();
+    paintKeys();
+  }
+
+  async function renderKeys() {
+    const seq = ++keyRevision;
+    const next = await api("publishing/keys");
+    if (disposed || seq !== keyRevision) return;
+    keyModel = next;
+    controls();
+    paintKeys();
+  }
+
   function paintSocial() {
     if (!socialModel) return;
     if (socialMode === "videos") paintSocialVideos();
@@ -1424,6 +1576,7 @@ export async function mount({ toolbar, workspace }) {
   }
 
   function paint() {
+    if (zone === "keys") return paintKeys();
     if (zone === "social") return paintSocial();
     if (zone === "taptap" && !isTaptapEnabled()) return paintTaptapDisabled();
     if (activeMode() === "list") paintList();
@@ -1440,6 +1593,7 @@ export async function mount({ toolbar, workspace }) {
   }
 
   async function render() {
+    if (zone === "keys") return renderKeys();
     if (zone === "social") return renderSocial();
     if (zone === "taptap" && !isTaptapEnabled()) {
       controls();

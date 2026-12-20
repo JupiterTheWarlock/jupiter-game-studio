@@ -5,8 +5,8 @@
   "name": "Jupiter Game Studio",
   "description": "Universal multi-project game studio workbench in Cindy's sidebar: register local projects and inspect Task boards, 1:1 Steam/TapTap Publishing previews, canonical asset registries, and project folders.",
   "whenToUse": "When the user wants to open the local studio workbench, register or switch local projects, or inspect tasks.md boards, Steam/TapTap publishing assets and previews, canonical asset registries, or project folders.",
-  "version": "3.0.9",
-  "releaseNotes": "Add issued-Key activation status, filtering, and the local Steamworks refresh workflow.",
+  "version": "4.0.1",
+  "releaseNotes": "Merge Audio Studio, add Art Studio, and load isolated project-owned plugins.",
   "entry": "main.js",
   "command": "studio",
   "launch": "on-demand",
@@ -113,7 +113,7 @@
             "frameDomains": [
               "http://127.0.0.1:60188"
             ],
-            "resourceDomains": []
+            "resourceDomains": ["http://127.0.0.1:60188"]
           }
         }
       ],

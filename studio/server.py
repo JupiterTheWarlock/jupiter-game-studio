@@ -20,20 +20,57 @@ import serve
 import ssot
 
 
+def _load_plugin(manifest: Path, source_kind="builtin"):
+    config = json.loads(manifest.read_text(encoding="utf-8"))
+    key = manifest.parent.name
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", key):
+        raise ValueError(f"Invalid plugin id: {key}")
+    backend_path = manifest.parent / str(config.get("backend", "backend.py"))
+    backend = None
+    if backend_path.is_file():
+        spec = importlib.util.spec_from_file_location(f"studio_plugin_{source_kind}_{key}", backend_path)
+        if spec is None or spec.loader is None:
+            raise ValueError(f"Unable to load plugin backend: {key}")
+        backend = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(backend)
+    config = {"label": key, "order": 100, "entry": "view.js", **config}
+    entry = Path(str(config["entry"]))
+    if entry.is_absolute() or ".." in entry.parts or not re.fullmatch(r"[A-Za-z0-9_.-]+", entry.name):
+        raise ValueError(f"Invalid plugin entry: {key}")
+    config["projectOwned"] = source_kind == "project"
+    return config, backend, manifest.parent
+
+
 def discover(directory: Path):
     modules = {}
     for manifest in sorted(directory.glob("*/plugin.json")):
-        config = json.loads(manifest.read_text(encoding="utf-8"))
+        config, backend, source = _load_plugin(manifest)
         key = manifest.parent.name
-        if not re.fullmatch(r"[a-z][a-z0-9_-]*", key) or key in modules:
+        if key in modules:
             raise ValueError(f"Invalid plugin id: {key}")
-        spec = importlib.util.spec_from_file_location(
-            f"studio_plugin_{key}", manifest.parent / "backend.py"
-        )
-        backend = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(backend)
-        modules[key] = (config, backend)
+        modules[key] = (config, backend, source)
     return modules
+
+
+def discover_project_plugins(root: Path, builtin: dict):
+    """Load project-owned plugins under <root>/.workbench/plugins."""
+    result = {}
+    base = (root / ".workbench" / "plugins").resolve()
+    if not base.is_dir() or not base.is_relative_to(root.resolve()):
+        return result
+    for manifest in sorted(base.glob("*/plugin.json")):
+        try:
+            plugin_dir = manifest.parent.resolve()
+            if not plugin_dir.is_relative_to(base) or not manifest.is_file():
+                continue
+            key = plugin_dir.name
+            if key in builtin or key in result:
+                continue
+            config, backend, source = _load_plugin(manifest, "project")
+            result[key] = (config, backend, source)
+        except (OSError, ValueError, json.JSONDecodeError, ImportError, AttributeError):
+            continue
+    return result
 
 
 def build_board_for_project(project: dict | None, origin: str, modules: dict):
@@ -48,7 +85,7 @@ def build_board_for_project(project: dict | None, origin: str, modules: dict):
     board.origin = origin
     board.active_project = project
     board.inspect_folders = project.get("inspectFolders") or []
-    for _, module in modules.values():
+    for _, module, _ in modules.values():
         if hasattr(module, "initialize"):
             try:
                 module.initialize(board)
@@ -167,7 +204,7 @@ class Handler(serve.Handler):
         elif self.command not in {"GET", "HEAD"}:
             raise serve.Problem("不支持此方法。", 405)
 
-        modules = self.server.modules
+        modules = self.server.active_modules
         if len(route) == 3 and route[0] == "api" and route[1] == "ssot":
             if not getattr(board, "active_project", None):
                 return self.send_payload({"state": "missing", "registry": {"exists": False, "ok": False, "total": 0, "ok_count": 0, "errors": [], "slots": []}, "openviking": None})
@@ -176,7 +213,10 @@ class Handler(serve.Handler):
         if len(route) == 3 and route[0] == "api" and route[1] in modules:
             if not getattr(board, "active_project", None):
                 raise serve.Problem("请先注册或选择一个项目。", 404)
-            result = modules[route[1]][1].request(board, route[2], query, payload)
+            backend = modules[route[1]][1]
+            if backend is None or not hasattr(backend, "request"):
+                raise serve.Problem("此项目插件没有后端接口。", 404)
+            result = backend.request(board, route[2], query, payload)
             return self.send_payload(result)
 
         if payload is not None:
@@ -186,7 +226,7 @@ class Handler(serve.Handler):
             proj = getattr(board, "active_project", None)
             caps = proj["capabilities"] if proj else {}
             visible_plugins = []
-            for key, (cfg, _) in sorted(modules.items(), key=lambda item: item[1][0]["order"]):
+            for key, (cfg, _, _) in sorted(modules.items(), key=lambda item: item[1][0].get("order", 100)):
                 if not proj:
                     continue
                 if key == "task" and not caps.get("hasTasks"):
@@ -200,6 +240,7 @@ class Handler(serve.Handler):
                         "entry": cfg["entry"],
                         "icon": cfg.get("icon"),
                         "badge": cfg.get("badge", False),
+                        "projectOwned": bool(cfg.get("projectOwned")),
                     }
                 )
             pub_targets = read_publishing_targets(board.root) if proj and caps.get("hasPublishing") else None
@@ -235,7 +276,7 @@ class Handler(serve.Handler):
         directory = HERE / "web"
         if len(route) >= 3 and route[0] == "plugins" and route[1] in modules:
             plugin_id = route[1]
-            directory = HERE / "plugins" / plugin_id / "web"
+            directory = modules[plugin_id][2] / "web"
             route = route[2:]
 
         path = (
@@ -348,12 +389,15 @@ def make_server(port: int = 60188):
     server = serve.LocalServer(("127.0.0.1", port), Handler)
     origin = f"http://127.0.0.1:{server.server_port}"
     server.modules = discover(HERE / "plugins")
+    server.active_modules = server.modules
     server._switch_lock = threading.Lock()
 
     def reload_active_project():
         with server._switch_lock:
             active = registry.get_project()
-            server.board = build_board_for_project(active, origin, server.modules)
+            project_modules = discover_project_plugins(Path(active["root"]), server.modules) if active else {}
+            server.active_modules = {**server.modules, **project_modules}
+            server.board = build_board_for_project(active, origin, server.active_modules)
 
     server.reload_active_project = reload_active_project
     reload_active_project()

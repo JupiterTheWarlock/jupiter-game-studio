@@ -1,0 +1,7 @@
+{
+  "label": "Audio",
+  "order": 15,
+  "entry": "view.js",
+  "icon": "audio",
+  "badge": false
+}

@@ -112,6 +112,113 @@ export function scanStrip(pluginId, { onVersion, onRescan }) {
 }
 
 /**
+ * Left rail shared by Art and Audio: fixed top entries, then index scopes
+ * grouped as 工程资源 / 文档 / 实验 / 其他, each lazily expandable through
+ * `<plugin>/folders?prefix=`. Paths listed in the project's
+ * .workbench/studio.json `inventory.muted` are shown dimmed, never hidden.
+ * `onSelect(query)` receives the query fragment of the clicked node.
+ */
+export function folderRail({ plugin, onSelect }) {
+  const nav = el("nav", null, "rail");
+  nav.setAttribute("aria-label", "位置");
+  let top = [],
+    scopes = [],
+    muted = [],
+    selected = null;
+  const expanded = new Set(),
+    kids = new Map();
+  const isMuted = (path) => muted.some((m) => path === m || path.startsWith(m + "/"));
+
+  async function loadKids(path) {
+    kids.set(path, await api(`${plugin}/folders?prefix=${encodeURIComponent(path)}`));
+  }
+  async function toggle(path) {
+    if (expanded.has(path)) expanded.delete(path);
+    else {
+      if (!kids.has(path)) await loadKids(path);
+      expanded.add(path);
+    }
+    paint();
+  }
+  function choose(key, query) {
+    selected = key;
+    paint();
+    onSelect(query);
+  }
+  function node(label, count, key, query, { depth = 0, path = null, dim = false, dot = null } = {}) {
+    const row = el("div", null, "rail-row");
+    row.style.paddingLeft = `${depth * 14}px`;
+    const caret = el("button", path ? (expanded.has(path) ? "▾" : "▸") : "", "rail-caret");
+    caret.type = "button";
+    if (path) {
+      caret.setAttribute("aria-label", expanded.has(path) ? "收起" : "展开");
+      caret.onclick = () => toggle(path).catch(() => {});
+    } else caret.disabled = true;
+    const b = el("button", null, "rail-item" + (selected === key ? " on" : "") + (dim ? " dim" : ""));
+    b.type = "button";
+    if (dot) {
+      const d = el("i", null, "rail-dot");
+      d.style.background = dot;
+      b.append(d);
+    }
+    b.append(el("span", label), el("em", count == null ? "" : Number(count).toLocaleString()));
+    b.title = path || label;
+    b.setAttribute("aria-current", selected === key ? "true" : "false");
+    b.onclick = () => choose(key, query);
+    row.append(caret, b);
+    return row;
+  }
+  function tree(path, depth) {
+    const out = [];
+    for (const f of kids.get(path)?.folders || []) {
+      out.push(node(f.name, f.count, "p:" + f.path, { prefix: f.path, scope: "@all" }, { depth, path: f.path, dim: isMuted(f.path) }));
+      if (expanded.has(f.path)) out.push(...tree(f.path, depth + 1));
+    }
+    return out;
+  }
+  function paint() {
+    nav.replaceChildren();
+    for (const t of top) {
+      if (t.header) nav.append(el("h5", t.header));
+      else nav.append(node(t.label, t.count, t.key, t.query, { dot: t.dot, dim: t.dim }));
+    }
+    const groups = new Map(SCOPE_GROUPS.map(([k]) => [k, []]));
+    for (const s of scopes) {
+      const head = s.id.split("/")[0];
+      groups.get(s.kind === "engine" ? "engine" : groups.has(head) ? head : "other").push(s);
+    }
+    for (const [key, label] of SCOPE_GROUPS) {
+      const items = groups.get(key);
+      if (!items.length) continue;
+      nav.append(el("h5", label));
+      for (const s of [...items].sort((a, b) => (key === "engine" ? 0 : b.count - a.count))) {
+        const name = key === "engine" || key === "other" ? s.id : s.id.split("/").slice(1).join("/") || s.id;
+        nav.append(node(name, s.count, "p:" + s.id, { prefix: s.id, scope: "@all" }, { path: s.id, dim: isMuted(s.id) }));
+        if (expanded.has(s.id)) nav.append(...tree(s.id, 1));
+      }
+    }
+  }
+  return {
+    el: nav,
+    /** Refresh counts; `reset` drops cached sub-folders after the index changed. */
+    async update(next, reset = false) {
+      top = next.top || top;
+      scopes = next.scopes || scopes;
+      muted = next.muted || muted;
+      if (selected == null) selected = next.selected ?? top.find((t) => !t.header)?.key ?? null;
+      if (reset) {
+        kids.clear();
+        await Promise.all([...expanded].map((p) => loadKids(p).catch(() => expanded.delete(p))));
+      }
+      paint();
+    },
+    get selected() {
+      return selected;
+    },
+  };
+}
+
+/**
  * Infinite pager: renders the first page, then appends pages when the
  * sentinel scrolls into view. `load(offset)` resolves to `{ items, matched }`.
  */

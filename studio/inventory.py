@@ -428,3 +428,48 @@ def match_scope(entry: list, scope: str) -> bool:
     if scope == "@extra":
         return entry[4] != "engine"
     return entry[3] == scope or entry[3].startswith(scope + "/")
+
+
+def match_prefix(rel: str, prefix: str) -> bool:
+    """Folder filter shared by asset views; "" and "." mean the whole project."""
+    return not prefix or prefix == "." or rel.startswith(prefix.rstrip("/") + "/")
+
+
+def children(entries: dict, exts: set, prefix: str) -> dict:
+    """Immediate sub-folders of ``prefix`` with file counts (lazy folder tree)."""
+    base = "" if prefix in ("", ".") else prefix.rstrip("/") + "/"
+    folders: dict[str, int] = {}
+    files = 0
+    for rel, e in entries.items():
+        if e[0] not in exts or not rel.startswith(base):
+            continue
+        rest = rel[len(base):]
+        if "/" in rest:
+            head = rest.split("/", 1)[0]
+            folders[head] = folders.get(head, 0) + 1
+        else:
+            files += 1
+    return {
+        "prefix": prefix,
+        "files": files,
+        "folders": [{"name": n, "path": base + n, "count": c} for n, c in sorted(folders.items(), key=lambda kv: (-kv[1], kv[0].lower()))],
+    }
+
+
+_REFERRERS = {"key": None, "value": None}
+_REFERRERS_LOCK = threading.Lock()
+
+
+def referrers(index: "ProjectIndex", version: int, refs: dict) -> dict:
+    """GUID -> files that mention it, memoized per index version (Art and Audio share it)."""
+    key = (str(index.root), version)
+    with _REFERRERS_LOCK:
+        if _REFERRERS["key"] == key:
+            return _REFERRERS["value"]
+    value: dict[str, list] = {}
+    for rel, (_, _, guids) in refs.items():
+        for guid in guids:
+            value.setdefault(guid, []).append(rel)
+    with _REFERRERS_LOCK:
+        _REFERRERS["key"], _REFERRERS["value"] = key, value
+    return value

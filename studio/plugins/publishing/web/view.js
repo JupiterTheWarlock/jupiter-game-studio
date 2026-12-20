@@ -1,5 +1,6 @@
 import { pages, defaults, previewURL, sizePreview } from "./preview-state.js";
 import { flagModes, ribbonObservation } from "./capsule-state.js";
+import { createKeysZone } from "./keys.js";
 import {
   el,
   button,
@@ -130,15 +131,6 @@ export async function mount({ toolbar, workspace }) {
     videoFilter = "",
     chosenVideo = initParams.get("video") || "",
     utmFilter = "",
-    keyFilter = "",
-    keyTypeFilter = "all",
-    keyStatusFilter = "all",
-    keyActivationFilter = "all",
-    bulkKeyStatus = "sent",
-    keyModel = null,
-    keyRevision = 0,
-    keyReveal = new Set(),
-    keyDrawer = null,
     customSource = "",
     chosen = "store-header",
     frame = null,
@@ -148,8 +140,14 @@ export async function mount({ toolbar, workspace }) {
     stopSize = null,
     disposed = false;
 
-  const simulation = { ...defaults },
-    overrides = new Map();
+  const overrides = new Map();
+  const simulation = { ...defaults };
+  // Key zone lives in keys.js; it only paints while the Key zone is active.
+  const keysZone = createKeysZone({
+    workspace,
+    isActive: () => zone === "keys" && !disposed,
+    onModel: () => zone === "keys" && controls(),
+  });
 
   const activeCatalogTarget = () =>
     zone === "taptap" ? "taptap" : steamTarget;
@@ -378,25 +376,7 @@ export async function mount({ toolbar, workspace }) {
     toolbar.replaceChildren(zoneSeg);
 
     if (zone === "keys") {
-      const search = el("input");
-      search.type = "search";
-      search.placeholder = "领取人、渠道、编号";
-      search.value = keyFilter;
-      search.oninput = () => { keyFilter = search.value; paintKeys(); };
-      toolbar.append(el("div", null, "grow"), searchBox(search));
-      toolbar.append(button("核查激活", async () => {
-        try {
-          notify("正在核查已发 Key…");
-          const result = await api("publishing/keys-check", {});
-          keyModel = result.ledger;
-          controls();
-          paintKeys();
-          notify(`已核查 ${result.checked || 0} 枚 Key`);
-        } catch (error) {
-          notify(error?.message || "激活核查未完成，请确认 Steamworks 页面已登录");
-        }
-      }, "minor"));
-      toolbar.append(button("发放 Key", () => { keyDrawer = { mode: "issue", type: "Giveaway" }; paintKeys(); }, "primary"));
+      keysZone.toolbar(toolbar);
       return;
     }
 
@@ -1449,73 +1429,8 @@ export async function mount({ toolbar, workspace }) {
     workspace.replaceChildren(wrap);
   }
 
-  function keyInput(value, field, row) {
-    const input = el(field === "notes" ? "textarea" : "input");
-    input.className = "key-edit";
-    input.value = value || "";
-    input.dataset.field = field;
-    input.dataset.keyId = row.id;
-    input.title = field;
-    return input;
-  }
-
-  function paintKeys() {
-    const keyDate = (value) => { const d = value ? new Date(value) : null; return d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : (value || "—"); };
-    if (!keyModel) return;
-    const wrap = el("div", null, "keys-wrap");
-    const summary = keyModel.summary || {}; const stats = el("div", null, "keys-stats");
-    for (const [label, value, cls] of [["总数", summary.total || 0, ""], ["已发", summary.sent || 0, "sent"], ["已激活", summary.activated || 0, "activated"], ["预留", summary.reserved || 0, "reserved"], ["未发", summary.unissued || 0, "unissued"], ["待跟进", summary.followup?.total || 0, "reserved"]]) { const item = el("span", null, "key-stat " + cls); item.append(el("b", label), el("strong", String(value))); stats.append(item); }
-    wrap.append(stats, segmented({ all: "发放记录", reserved: "预留", sent: "已发未激活", activated: "已激活" }, keyStatusFilter, (v) => { keyStatusFilter = v; paintKeys(); }));
-    const stock = el("div", null, "key-stock-cards");
-    for (const kind of ["Giveaway", "Press"]) { const item = summary.byType?.[kind] || {}; const card = el("section", null, "key-stock-card"); card.append(el("b", kind), el("strong", `${item.unissued || 0} / ${item.total || 0}`)); const bar = el("div", null, "key-stock-bar"); for (const [n, c] of [[item.activated, "activated"], [item.sent, "sent"], [item.reserved, "reserved"]]) { const seg = el("i", null, c); seg.style.width = `${((n || 0) / Math.max(1, item.total || 1)) * 100}%`; bar.append(seg); } card.append(bar, el("small", `已激活 ${item.activated || 0} · 已发未激活 ${Math.max(0, (item.sent || 0) - (item.activated || 0))} · 预留 ${item.reserved || 0}`)); stock.append(card); }
-    const follow = summary.followup || {}; const followCard = el("section", null, "key-stock-card key-follow-card"); followCard.append(el("b", "待跟进"), el("small", `已发超 3 天 ${follow.sentOverdue || 0} · 预留超 7 天 ${follow.reservedOverdue || 0} · 缺联系方式 ${follow.missingContact || 0}`)); stock.append(followCard); wrap.append(stock);
-    const table = el("table", null, "keys-table"); const head = el("thead"); const hr = el("tr");
-    for (const text of ["编号", "领取人 / 活动", "生命周期", "发出日期", "激活日期", "操作"]) hr.append(el("th", text)); head.append(hr);
-    const body = el("tbody"); const term = keyFilter.trim().toLowerCase();
-    const rows = keyModel.rows.filter((row) => { if (row.status === "unissued") return false; if (keyTypeFilter !== "all" && row.type !== keyTypeFilter) return false; if (keyStatusFilter === "activated" && row.activationStatus !== "activated") return false; if (keyStatusFilter === "sent" && (row.status !== "sent" || row.activationStatus === "activated")) return false; if (keyStatusFilter === "reserved" && row.status !== "reserved") return false; return !term || [row.number,row.recipient,row.channel,row.notes,row.contact].join(" " ).toLowerCase().includes(term); });
-    for (const row of rows) {
-      const tr = el("tr"); tr.tabIndex = 0; tr.onclick = () => { keyDrawer = { mode: "edit", row }; paintKeys(); }; tr.onkeydown = (e) => { if (e.key === "Enter") tr.click(); };
-      const who = el("td"); who.append(el("b", row.recipient || "—"), el("span", `${row.channel || "—"} · ${row.type}`, "key-sub"));
-      const lifecycle = row.activationStatus === "activated" ? "已激活" : row.statusLabel; const state = el("span", lifecycle, "key-type key-life-" + lifecycle);
-      const copy = button("复制 Key", async (e) => { e.stopPropagation(); await copyText(row.steamKey); notify("Key 已复制"); }, "key-copy");
-      tr.append(el("td", row.number, "mono"), who, el("td", null).appendChild(state).parentElement, el("td", keyDate(row.sentAt), "mono"), el("td", keyDate(row.activationTime), "mono"), el("td", null).appendChild(copy).parentElement); body.append(tr);
-    }
-    table.append(head, body); wrap.append(table); if (summary.unissued) wrap.append(el("div", `另有 ${summary.unissued} 枚未发库存，通过“发放 Key”自动分配`, "key-stock-note"));
-    if (keyDrawer) { document.onkeydown = (event) => { if (event.key === "Escape") { keyDrawer = null; document.onkeydown = null; paintKeys(); } };
-      const drawer = el("aside", null, "key-drawer"); const close = button("关闭", () => { keyDrawer = null; paintKeys(); }, "drawer-close"); drawer.append(el("h3", keyDrawer.mode === "issue" ? "发放 Key" : "编辑 Key"), close);
-      if (keyDrawer.mode === "issue") { const type = el("select"); for (const kind of ["Giveaway", "Press"]) type.append(new Option(`${kind} · 余 ${summary.byType?.[kind]?.unissued || 0}`, kind)); type.value = keyDrawer.type; const modes = segmented({ send: "复制 Key 并标记已发", reserve: "仅预留" , batch: "batch"}, keyDrawer.issueMode || "send", (v) => { keyDrawer.issueMode = v; }); const recipient = el("input"); recipient.placeholder = "领取人"; const batch = el("textarea"); batch.placeholder = "批量粘贴领取人，每行一人"; const issue = button("确认发放", async () => { try { const names = keyDrawer.issueMode === "batch" ? batch.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean) : null; const result = await api("publishing/keys-issue", { revision: keyModel.revision, type: type.value, mode: keyDrawer.issueMode === "reserve" ? "reserve" : "send", recipient: recipient.value, names }); keyModel = result; keyDrawer = null; controls(); paintKeys(); if (result.issued?.[0]?.key) await copyText(result.issued[0].key); notify("Key 已分配"); } catch (error) { notify(error?.message || "发放失败"); } }, "primary"); drawer.append(el("label", "Key 类型"), type, modes, el("label", "领取人"), recipient, el("label", "批量粘贴"), batch, issue); }
-      else { const row = keyDrawer.row; const keybox = el("div", null, "keybox"); const text = el("span", keyReveal.has(row.id) ? row.steamKey : row.maskedKey, "mono"); keybox.append(text, button(keyReveal.has(row.id) ? "隐藏" : "显示", () => { if (keyReveal.has(row.id)) keyReveal.delete(row.id); else keyReveal.add(row.id); paintKeys(); }, "key-eye"), button("复制", () => copyText(row.steamKey), "key-copy")); drawer.append(keybox); for (const field of ["recipient", "profile", "channel", "contact", "method", "sentAt", "notes"]) { const input = keyInput(row[field], field, row); input.onblur = async () => { try { keyModel = await api("publishing/keys", { revision: keyModel.revision, updates: [{ id: row.id, fields: { [field]: input.value } }] }); keyDrawer.row = keyModel.rows.find((x) => x.id === row.id); notify("已保存"); } catch (error) { notify(error?.message || "保存冲突，请重新加载"); } }; drawer.append(el("label", field), input); } const revoke = button("撤回为未发", () => { if (window.confirm("确认撤回这枚 Key？")) notify("请在编辑字段后保存"); }, "dangerlink"); drawer.append(revoke); }
-      wrap.append(drawer);
-    }
-    workspace.replaceChildren(wrap);
-  }
-  async function saveKeys() {
-    if (!keyModel) return;
-    const updates = [];
-    for (const tr of workspace.querySelectorAll(".keys-table tbody tr")) {
-      const fields = {};
-      for (const input of tr.querySelectorAll("[data-field]")) {
-        if (input.type === "checkbox") continue;
-        const original = keyModel.rows.find((row) => row.id === input.dataset.keyId);
-        if (original && String(input.value) !== String(original[input.dataset.field] || (input.dataset.field === "status" ? original.status : ""))) fields[input.dataset.field] = input.value;
-      }
-      if (Object.keys(fields).length) updates.push({ id: tr.dataset.keyId, fields });
-    }
-    if (!updates.length) return notify("没有需要保存的修改");
-    keyModel = await api("publishing/keys", { revision: keyModel.revision, updates });
-    notify(`已保存 ${updates.length} 枚 Key`);
-    controls();
-    paintKeys();
-  }
-
-  async function renderKeys() {
-    const seq = ++keyRevision;
-    const next = await api("publishing/keys");
-    if (disposed || seq !== keyRevision) return;
-    keyModel = next;
-    controls();
-    paintKeys();
-  }
+  const paintKeys = () => keysZone.paint();
+  const renderKeys = () => keysZone.render();
 
   function paintSocial() {
     if (!socialModel) return;
@@ -1667,6 +1582,7 @@ export async function mount({ toolbar, workspace }) {
     stopSize?.();
     document.querySelector(".sim-panel")?.remove();
     document.removeEventListener("keydown", keyboard);
+    keysZone.dispose();
     window.removeEventListener("message", message);
   };
 }

@@ -65,10 +65,7 @@ def _view(board):
             return _VIEW["value"]
     root = index.root
     engine = _engine(root)
-    referrers: dict[str, list] = {}
-    for rel, (_, _, guids) in refs.items():
-        for guid in guids:
-            referrers.setdefault(guid, []).append(rel)
+    referrers = inventory.referrers(index, version, refs)
     rows = []
     for rel, (ext, size, mtime_ns, scope, kind, meta_mtime) in entries.items():
         if ext not in ART_EXTS:
@@ -106,15 +103,18 @@ def _public(row):
     return {k: v for k, v in row.items() if not k.startswith("_")}
 
 
+def _in_view(view, row, query):
+    e = view["entries"].get(row["path"])
+    return e is not None and inventory.match_scope(e, query.get("scope", "@engine")) and inventory.match_prefix(row["path"], query.get("prefix") or "")
+
+
 def _filter(view, query):
-    scope = query.get("scope", "@engine")
     group = TYPE_GROUPS.get(query.get("type") or "")
     state = query.get("state") or ""
     term = (query.get("q") or "").strip().lower()
     out = []
     for row in view["rows"]:
-        e = view["entries"].get(row["path"])
-        if e is None or not inventory.match_scope(e, scope):
+        if not _in_view(view, row, query):
             continue
         if group and row["extension"] not in group:
             continue
@@ -138,17 +138,30 @@ def _filter(view, query):
 
 
 def _facets(view, query):
-    scope = query.get("scope", "@engine")
-    in_scope = [r for r in view["rows"] if inventory.match_scope(view["entries"][r["path"]], scope)]
+    in_scope = [r for r in view["rows"] if _in_view(view, r, query)]
+    group = TYPE_GROUPS.get(query.get("type") or "")
+    typed = [r for r in in_scope if not group or r["extension"] in group]
     types = {name: sum(r["extension"] in exts for r in in_scope) for name, exts in TYPE_GROUPS.items()}
+    # Issue counts follow the selected type so the chips match what the grid will show.
     states = {
-        "engine-referenced": sum(r["engineStatus"] == "engine-referenced" for r in in_scope),
-        "orphan": sum(r["engineStatus"] == "orphan" for r in in_scope),
-        "outside": sum(r["engineStatus"] == "outside" for r in in_scope),
-        "missing-meta": sum(bool(r["anomalies"]) for r in in_scope),
-        "oversized": sum("oversized" in r["anomalies"] for r in in_scope),
+        "all": len(typed),
+        "engine-referenced": sum(r["engineStatus"] == "engine-referenced" for r in typed),
+        "orphan": sum(r["engineStatus"] == "orphan" for r in typed),
+        "outside": sum(r["engineStatus"] == "outside" for r in typed),
+        "missing-meta": sum("missing-meta" in r["anomalies"] for r in typed),
+        "oversized": sum("oversized" in r["anomalies"] for r in typed),
     }
     return {"scopes": inventory.scope_facets(view["entries"], ART_EXTS), "types": types, "states": states, "inScope": len(in_scope)}
+
+
+def _folder_counts(matched, page):
+    wanted = {r["path"].rsplit("/", 1)[0] for r in page}
+    counts = dict.fromkeys(wanted, 0)
+    for r in matched:
+        parent = r["path"].rsplit("/", 1)[0]
+        if parent in counts:
+            counts[parent] += 1
+    return counts
 
 
 def list_assets(board, query):
@@ -164,7 +177,13 @@ def list_assets(board, query):
         "orphans": sum(r["engineStatus"] == "orphan" for r in rows),
         "matched": len(matched), "offset": offset, "limit": limit,
         "items": [_public(r) for r in page], "facets": _facets(view, query),
+        "folderCounts": _folder_counts(matched, page), "muted": inventory.muted_scopes(index.root),
     }
+
+
+def _ref_kind(rel):
+    ext = rel.rsplit(".", 1)[-1].lower()
+    return {"unity": "scene", "tscn": "scene", "prefab": "prefab"}.get(ext, "other")
 
 
 def detail(board, rel):
@@ -173,7 +192,18 @@ def detail(board, rel):
     if row is None:
         raise Problem("资产不在索引中，请重新扫描。", 404)
     dims = row["dimensions"] or inventory.get(board).dimensions(rel)
-    return {**_public(row), "dimensions": dims, "meta": row["_meta"], "references": row["_refs"]}
+    groups = {"scene": [], "prefab": [], "other": []}
+    for ref in row["_refs"]:
+        groups[_ref_kind(ref)].append(ref)
+    return {**_public(row), "dimensions": dims, "meta": row["_meta"], "references": row["_refs"], "referenceGroups": groups}
+
+
+def folders(board, query):
+    index = inventory.get(board)
+    _, entries, _, _, _ = index.snapshot()
+    result = inventory.children(entries, ART_EXTS, query.get("prefix") or "")
+    result["muted"] = inventory.muted_scopes(index.root)
+    return result
 
 
 def thumbnail(board, rel, width):
@@ -216,6 +246,8 @@ def request(board, route, query, payload):
         return inventory.get(board).status()
     if route == "detail" and payload is None:
         return detail(board, query.get("path", ""))
+    if route == "folders" and payload is None:
+        return folders(board, query)
     if route == "thumb" and payload is None:
         try:
             width = int(query.get("w") or 160)

@@ -114,6 +114,27 @@ class PublishingKeysTests(unittest.TestCase):
                 backend.issue_keys(board, {"revision": before["revision"], "type": "Giveaway"})
             self.assertEqual(error.exception.status, 409)
 
+    def test_batch_issue_keeps_per_line_contact_and_checks_stock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self.make_ledger(root)
+            board = FakeBoard(root)
+            before = backend.key_ledger(board)
+            with self.assertRaises(backend.Problem) as error:
+                backend.issue_keys(board, {"revision": before["revision"], "type": "Press", "mode": "send",
+                                           "recipients": [{"recipient": "a"}, {"recipient": "b"}]})
+            self.assertEqual(error.exception.status, 409)  # only one unissued Press key
+            result = backend.issue_keys(board, {"revision": before["revision"], "type": "Press", "mode": "send",
+                                                "recipients": [{"recipient": "media", "contact": "m@example.com"}],
+                                                "fields": {"method": "邮件"}})
+            self.assertEqual(result["issued"][0]["recipient"], "media")
+            row = next(item for item in result["rows"] if item["id"] == "P-002")
+            self.assertEqual((row["contact"], row["method"], row["status"]), ("m@example.com", "邮件", "sent"))
+            # Revoking through the normal update path writes the Chinese unissued value.
+            undone = backend.key_ledger(board, {"revision": result["revision"], "updates": [{"id": "P-002", "fields": {"status": "unissued", "recipient": "", "sentAt": ""}}]})
+            self.assertEqual(next(item for item in undone["rows"] if item["id"] == "P-002")["status"], "unissued")
+            self.assertIn("未发", path.read_text(encoding="utf-8-sig"))
+
 
 if __name__ == "__main__":
     unittest.main()

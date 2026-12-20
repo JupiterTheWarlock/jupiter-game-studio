@@ -382,6 +382,14 @@ def issue_keys(board, payload):
     mode = str(payload.get("mode") or "send").lower()
     if mode not in {"send", "reserve"}:
         raise Problem("发放方式无效")
+    # Batch issuing sends [{recipient, contact}] so each pasted line keeps its own contact.
+    recipients = payload.get("recipients")
+    per_row = []
+    if isinstance(recipients, list):
+        for item in recipients[:500]:
+            if isinstance(item, dict):
+                per_row.append({k: str(item.get(k) or "").strip()[:2000] for k in ("recipient", "contact")})
+        payload = {**payload, "names": [item["recipient"] for item in per_row]}
     names = payload.get("names")
     if names is None:
         try:
@@ -403,12 +411,14 @@ def issue_keys(board, payload):
     if len(available) < len(names):
         raise Problem(f"{kind} 可发库存不足", 409)
     updates = []
-    for (number, row), recipient in zip(available, names):
-        updates.append({"id": number, "key": _key_value(row, "steamKey")})
+    for index, ((number, row), recipient) in enumerate(zip(available, names)):
+        updates.append({"id": number, "key": _key_value(row, "steamKey"), "recipient": recipient})
         status_field = next((name for name in KEY_FIELD_ALIASES["status"] if name in row), None)
         if status_field:
             row[status_field] = KEY_STATUS_VALUES["sent" if mode == "send" else "reserved"]
         values = {**fields_payload, "recipient": recipient}
+        if index < len(per_row) and per_row[index]["contact"]:
+            values["contact"] = per_row[index]["contact"]
         if mode == "send":
             values["sentAt"] = sent_at
         for logical, value in values.items():

@@ -103,6 +103,41 @@ class StudioExtensionsTest(unittest.TestCase):
             scopes = {s["id"] for s in engine["facets"]["scopes"]}
             self.assertEqual(scopes, {"Incremental/Assets", "Experiments/Art"})
 
+    def test_audio_use_status_and_folders(self):
+        import struct
+        def wav(path, seconds):
+            rate = 8000
+            data = b"\0\0" * int(rate * seconds)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + b"data" + struct.pack("<I", len(data)) + data)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            used = root / "Incremental/Assets/Audio/theme.wav"
+            wav(used, 25)
+            used.with_name("theme.wav.meta").write_text("guid: 0123456789abcdef0123456789abcdef\nAudioImporter:\n  loadType: 2\n", encoding="utf-8")
+            idle = root / "Incremental/Assets/Audio/click.wav"
+            wav(idle, 0.5)
+            idle.with_name("click.wav.meta").write_text("guid: fedcba9876543210fedcba9876543210\nAudioImporter:\n  loadType: 0\n", encoding="utf-8")
+            prefab = root / "Incremental/Assets/Prefabs/Music.prefab"
+            prefab.parent.mkdir(parents=True)
+            prefab.write_text("m_audioClip: {fileID: 8300000, guid: 0123456789abcdef0123456789abcdef, type: 3}", encoding="utf-8")
+            wav(root / "Experiments/Audio/batch-1/take.wav", 1.0)
+            (root / "Experiments/Audio/batch-1/song.odb").write_bytes(b"odb")
+            files = self._files(root)
+            from studio.plugins.audio import backend as audio
+            status = {a["name"]: a["engineStatus"] for a in audio.request(files, "assets", {}, None)["assets"]}
+            self.assertEqual(status, {"theme.wav": "engine-used", "click.wav": "unreferenced", "take.wav": "experiment-candidate", "song.odb": "project"})
+            page = audio.request(files, "assets", {"use": "music"}, None)
+            self.assertEqual([a["name"] for a in page["assets"]], ["theme.wav"])
+            self.assertAlmostEqual(page["assets"][0]["duration"], 25, places=1)
+            self.assertEqual(page["facets"]["uses"], {"music": 1, "sound": 2, "daw": 1})
+            used_only = audio.request(files, "assets", {"state": "engine-used"}, None)
+            self.assertEqual(used_only["matched"], 1)
+            batch = audio.request(files, "assets", {"prefix": "Experiments/Audio"}, None)
+            self.assertEqual(sorted(a["name"] for a in batch["assets"]), ["song.odb", "take.wav"])
+            tree = audio.request(files, "folders", {"prefix": "Experiments/Audio"}, None)
+            self.assertEqual(tree["folders"], [{"name": "batch-1", "path": "Experiments/Audio/batch-1", "count": 2}])
+
     def test_index_cache_reloads_without_rescan(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

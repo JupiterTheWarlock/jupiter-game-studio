@@ -28,8 +28,10 @@ export async function mount({ toolbar, workspace }) {
   const state = segmented({ all: "全部", orphan: "未引用", "missing-meta": "缺 .meta", oversized: "超尺寸" }, query.state || "all", (v) => { query.state = v === "all" ? "" : v; changed(); });
   const sort = optionSelect(SORTS, query.sort, "排序");
   toolbar.append(scope, type, state, el("div", null, "grow"), searchBox(search, "/"));
+  const density = el("input"); density.type = "range"; density.min = "120"; density.max = "240"; density.value = localStorage.getItem("art-density") || "170"; density.title = "网格密度"; density.oninput = () => { localStorage.setItem("art-density", density.value); grid.style.setProperty("--cell", `${density.value}px`); }; toolbar.append(density);
 
   const shell = el("div", null, "art-shell");
+  const rail = el("aside", null, "art-rail");
   const head = el("div", null, "art-head");
   const summary = el("div", null, "art-summary");
   const scroller = el("div", null, "art-scroll");
@@ -45,7 +47,7 @@ export async function mount({ toolbar, workspace }) {
     onRescan: () => {},
   });
   head.append(summary, strip.el);
-  shell.append(head, scroller, detail);
+  shell.append(rail, head, scroller, detail);
   workspace.append(shell);
 
   const load = (offset) => api("art/assets?" + new URLSearchParams({ ...query, offset, limit: 120 }));
@@ -118,6 +120,8 @@ export async function mount({ toolbar, workspace }) {
 
   function paintSummary(data) {
     const f = data.facets;
+    rail.replaceChildren(el("h4", "位置"));
+    for (const scope of f.scopes || []) { const item = el("button", null, "art-scope"); item.append(el("span", scope.id), el("em", String(scope.count))); item.onclick = () => { query.scope = scope.id; refresh(); }; rail.append(item); }
     const engine = `${data.engine.kind}${data.engine.version ? " " + data.engine.version : ""}`;
     summary.textContent = `${engine} · 当前位置 ${f.inScope.toLocaleString()} 项 · 匹配 ${data.matched.toLocaleString()} 项 · 已引用 ${f.states["engine-referenced"]} · 未引用 ${f.states.orphan}${f.states["missing-meta"] ? ` · 缺 .meta ${f.states["missing-meta"]}` : ""}`;
     const next = scopeSelect(f.scopes, query.scope);

@@ -129,6 +129,17 @@
 .keys-table td:nth-child(8) .key-edit { display: block; }
 
 .key-stock-note { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text2); }
+.key-stock-cards { display: grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap: 12px; margin: 12px 0; }
+.key-stock-card { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); display: grid; gap: 8px; }
+.key-stock-card strong { font-size: 22px; margin-left: auto; }
+.key-stock-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.key-stock-bar i { display: block; min-width: 2px; }
+.key-stock-bar .activated { background: var(--ok, #4eae72); } .key-stock-bar .sent { background: var(--accent, #5f8fe8); } .key-stock-bar .reserved { background: #d7a63b; }
+@media (max-width: 800px) { .key-stock-cards { grid-template-columns: 1fr; } }
+.key-sub { display: block; color: var(--text3); font-size: 12px; margin-top: 3px; }
+.key-life-已激活 { background: var(--ok-soft, #dff4e5); color: var(--ok, #27864b); }
+.key-life-已发 { background: var(--accent-soft, #dfeaff); color: var(--accent, #2765b3); }
+.key-life-预留 { background: #fff0c4; color: #986d00; }
 .key-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 92vw); z-index: 20; padding: 20px; background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 28px rgba(0,0,0,.2); display: grid; align-content: start; gap: 10px; }
 .key-drawer h3 { margin: 0 0 8px; }
 .key-drawer label { color: var(--text3); font-size: 12px; }
@@ -979,3 +990,4 @@
     min-height: 0;
   }
 }
+ .keys-wrap { min-height: 0; height: 100%; overflow: auto; }

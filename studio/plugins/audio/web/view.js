@@ -26,6 +26,7 @@ export async function mount({ toolbar, workspace }) {
   toolbar.append(scope, state, el("div", null, "grow"), searchBox(search, "/"));
 
   const shell = el("div", null, "audio-shell");
+  const rail = el("aside", null, "audio-rail");
   const head = el("div", null, "audio-head");
   const summary = el("div", null, "audio-summary");
   const scroller = el("div", null, "audio-scroll");
@@ -48,7 +49,13 @@ export async function mount({ toolbar, workspace }) {
   audio.controls = true;
   audio.preload = "none";
   player.append(now, audio);
-  shell.append(head, scroller, player);
+  const playerTools = el("div", null, "audio-player-tools");
+  const loop = el("input"); loop.type = "checkbox"; loop.onchange = () => { audio.loop = loop.checked; };
+  playerTools.append(el("label", null).append(loop, document.createTextNode("循环")));
+  playerTools.append(button("上一首", () => move(-1), "minor"), button("下一首", () => move(1), "minor"));
+  const ab = button("设为 A", () => { playerTools.dataset.a = playing || ""; notify("已设为 A"); }, "minor"); playerTools.append(ab, button("A/B", () => { const target = playerTools.dataset.a; if (!target) return; const t = audio.currentTime; playing = target; audio.src = fileURL(target); audio.currentTime = t; audio.play().catch(() => {}); }, "minor"));
+  player.append(playerTools);
+  shell.append(rail, head, scroller, player);
   workspace.append(shell);
 
   audio.onplay = audio.onpause = audio.onended = () => paintPlaying();
@@ -72,6 +79,7 @@ export async function mount({ toolbar, workspace }) {
     nowPath.textContent = a.path;
     audio.play().catch((e) => notify("无法播放：" + e.message));
   }
+  function move(delta) { const nodes = [...list.querySelectorAll(".audio-row")]; const index = nodes.findIndex((n) => n.dataset.path === playing); const next = nodes[index + delta]; if (next) next.querySelector(".audio-play")?.click(); }
 
   const load = (offset) => api("audio/assets?" + new URLSearchParams({ ...query, offset, limit: 100 })).then((d) => ({ ...d, items: d.assets }));
   const rows = pager({ list, scroller, load, render: row, empty: "没有匹配的音频" });
@@ -102,7 +110,7 @@ export async function mount({ toolbar, workspace }) {
     if (a.extension !== ".odb") {
       const metrics = el("span", "…", "audio-metrics mono");
       node.append(metrics);
-      api("audio/metrics?path=" + encodeURIComponent(a.path)).then((m) => { if (m.duration != null) metrics.textContent = `${Math.floor(m.duration / 60)}:${String(Math.round(m.duration % 60)).padStart(2, "0")}`; else metrics.textContent = "—"; }).catch(() => { metrics.textContent = "—"; });
+      api("audio/metrics?path=" + encodeURIComponent(a.path)).then((m) => { if (m.waveform) { const wave = el("span", null, "audio-wave"); for (const v of m.waveform) { const bar = el("i"); bar.style.height = `${Math.max(8, v * 100)}%`; wave.append(bar); } node.insertBefore(wave, metrics); } if (m.duration != null) metrics.textContent = `${Math.floor(m.duration / 60)}:${String(Math.round(m.duration % 60)).padStart(2, "0")}`; else metrics.textContent = "—"; }).catch(() => { metrics.textContent = "—"; });
     }
     if (a.path === playing) queueMicrotask(paintPlaying);
     return node;
@@ -110,6 +118,8 @@ export async function mount({ toolbar, workspace }) {
 
   function paintSummary(data) {
     const s = data.facets.states;
+    rail.replaceChildren(el("h4", "用途"));
+    for (const item of [{ id: "engine-used", label: "游戏内 · 正式在用" }, { id: "unreferenced", label: "工程内未引用" }, { id: "@extra", label: "实验与其他位置" }]) { const b = el("button", null, "audio-scope"); b.append(el("span", item.label), el("em", String(s[item.id] || data.facets.inScope || 0))); b.onclick = () => { query.scope = item.id; refresh(); }; rail.append(b); }
     summary.textContent = `当前位置 ${data.facets.inScope.toLocaleString()} 条 · 匹配 ${data.matched.toLocaleString()} 条 · 正式在用 ${s["engine-used"] || 0} · 实验候选 ${s["experiment-candidate"] || 0} · 未引用 ${s.unreferenced || 0}`;
     const next = scopeSelect(data.facets.scopes, query.scope);
     next.onchange = scope.onchange;

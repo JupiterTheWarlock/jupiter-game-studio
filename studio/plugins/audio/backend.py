@@ -96,6 +96,15 @@ def audio_metrics(board, rel):
             value = float((result.stdout or "").strip())
             if value >= 0: metrics = {"duration": value, "waveform": None}
         except (OSError, ValueError, subprocess.SubprocessError): pass
+    ffmpeg = shutil.which("ffmpeg")
+    if metrics is not None and ffmpeg:
+        try:
+            raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-f", "s16le", "-ac", "1", "-ar", "8000", "pipe:1"], capture_output=True, timeout=15, check=False).stdout
+            if raw:
+                samples = [abs(struct.unpack_from("<h", raw, i)[0]) / 32768 for i in range(0, len(raw) - 1, 2)]
+                step = max(1, len(samples) // _WAVE_BUCKETS)
+                metrics["waveform"] = [round(max(samples[i:i + step]), 3) for i in range(0, len(samples), step)][: _WAVE_BUCKETS]
+        except (OSError, struct.error, subprocess.SubprocessError): pass
     if metrics is None and path.suffix.lower() == ".wav": metrics = _wav_metrics(path)
     metrics = metrics or {"duration": None, "waveform": None}
     metrics["category"] = "music" if metrics.get("duration") is not None and metrics["duration"] >= MUSIC_SECONDS else "sound" if metrics.get("duration") is not None else "unknown"

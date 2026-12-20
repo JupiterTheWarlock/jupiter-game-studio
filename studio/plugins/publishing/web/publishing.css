@@ -51,6 +51,7 @@
 .key-stat.sent strong { color: var(--ok); }
 .key-stat.reserved strong { color: var(--warn); }
 .key-stat.unissued strong { color: var(--text2); }
+.key-stat.activated strong { color: var(--ok); }
 .key-stat-type { color: var(--text2); }
 .keys-table {
   width: 100%;
@@ -114,7 +115,18 @@
 .key-edit.key-status { min-width: 70px; }
 .key-edit textarea, textarea.key-edit { min-height: 32px; resize: vertical; }
 .key-profile { margin-left: 4px; color: var(--accent); }
-.keys-table td:nth-child(6) .key-edit { display: block; }
+.key-activation {
+  display: inline-flex;
+  padding: 3px 6px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line2);
+  white-space: nowrap;
+}
+.key-activation-activated { color: var(--ok); }
+.key-activation-not_activated { color: var(--warn); }
+.key-activation-unknown { color: var(--text3); }
+.key-activation-time { white-space: nowrap; color: var(--text2); }
+.keys-table td:nth-child(8) .key-edit { display: block; }
 @media (max-width: 760px) {
   .keys-wrap { padding: 4px 8px 8px; }
   .keys-stats { overflow-x: auto; }

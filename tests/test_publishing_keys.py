@@ -64,6 +64,27 @@ class PublishingKeysTests(unittest.TestCase):
                 backend.key_ledger(board, {"revision": before["revision"], "updates": []})
             self.assertEqual(error.exception.status, 409)
 
+    def test_activation_fields_and_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self.make_ledger(root)
+            with path.open("r", encoding="utf-8-sig", newline="") as file:
+                reader = csv.DictReader(file)
+                fields = list(reader.fieldnames or [])
+                rows = list(reader)
+            fields.extend(["激活状态", "激活时间", "最近核查时间"])
+            rows[0].update({"激活状态": "已激活", "激活时间": "2026-12-19T15:02:59+00:00", "最近核查时间": "2026-12-20T00:00:00+08:00"})
+            with path.open("w", encoding="utf-8-sig", newline="") as file:
+                writer = csv.DictWriter(file, fieldnames=fields, lineterminator="\n")
+                writer.writeheader()
+                writer.writerows(rows)
+            result = backend.key_ledger(FakeBoard(root))
+            row = result["rows"][0]
+            self.assertEqual(row["activationStatus"], "activated")
+            self.assertEqual(row["activationStatusLabel"], "已激活")
+            self.assertEqual(result["summary"]["activated"], 1)
+            self.assertEqual(result["summary"]["byType"]["Giveaway"]["activated"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

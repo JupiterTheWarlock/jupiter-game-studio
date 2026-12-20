@@ -7,6 +7,8 @@ import json
 import os
 import re
 import struct
+import subprocess
+import sys
 import tempfile
 import webbrowser
 from functools import lru_cache
@@ -40,6 +42,9 @@ KEY_FIELD_ALIASES = {
     "method": ("派发方式", "method", "deliveryMethod"),
     "sentAt": ("实际发送时间", "sentAt", "sent_at", "sent"),
     "notes": ("备注", "notes", "note", "remark"),
+    "activationStatus": ("激活状态", "activationStatus", "activation_status"),
+    "activationTime": ("激活时间", "activationTime", "activation_time"),
+    "checkedAt": ("最近核查时间", "checkedAt", "checked_at"),
 }
 KEY_EDITABLE = ("status", "recipient", "channel", "profile", "contact", "method", "sentAt", "notes")
 
@@ -68,6 +73,19 @@ def _key_status(value):
 
 def _key_status_label(value):
     return {"sent": "已发", "reserved": "预留", "unissued": "未发"}[_key_status(value)]
+
+
+def _key_activation_status(value):
+    value = str(value or "").strip().lower()
+    if "未激活" in value or "not_activated" in value or "not activated" in value:
+        return "not_activated"
+    if "已激活" in value or "activated" in value:
+        return "activated"
+    return "unknown"
+
+
+def _key_activation_label(value):
+    return {"activated": "已激活", "not_activated": "未激活", "unknown": "未核查"}[_key_activation_status(value)]
 
 
 def _key_ledger_path(root, manifest=None):
@@ -136,6 +154,10 @@ def _key_row(row, index):
         "method": _key_value(row, "method"),
         "sentAt": _key_value(row, "sentAt"),
         "notes": _key_value(row, "notes"),
+        "activationStatus": _key_activation_status(_key_value(row, "activationStatus")),
+        "activationStatusLabel": _key_activation_label(_key_value(row, "activationStatus")),
+        "activationTime": _key_value(row, "activationTime"),
+        "checkedAt": _key_value(row, "checkedAt"),
     }
 
 
@@ -154,15 +176,67 @@ def _key_revision(path):
 
 
 def _key_summary(rows):
-    summary = {"total": len(rows), "sent": 0, "reserved": 0, "unissued": 0, "byType": {}}
+    summary = {"total": len(rows), "sent": 0, "reserved": 0, "unissued": 0, "activated": 0, "byType": {}}
     for row in rows:
         status = row["status"]
         summary[status] += 1
+        if row.get("activationStatus") == "activated":
+            summary["activated"] += 1
         kind = row["type"]
-        item = summary["byType"].setdefault(kind, {"total": 0, "sent": 0, "reserved": 0, "unissued": 0})
+        item = summary["byType"].setdefault(kind, {"total": 0, "sent": 0, "reserved": 0, "unissued": 0, "activated": 0})
         item["total"] += 1
         item[status] += 1
+        if row.get("activationStatus") == "activated":
+            item["activated"] += 1
     return summary
+
+
+def key_activation_check(board):
+    manifest_path = board.root / MANIFEST
+    manifest = {}
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text("utf-8-sig"))
+        except (OSError, ValueError):
+            manifest = {}
+    ledger = _key_ledger_path(board.root, manifest)
+    if ledger is None:
+        raise Problem("找不到 Key 台账")
+    script = ledger.parent / "check_issued_keys_activation.py"
+    if not script.is_file() or not script.resolve().is_relative_to(board.root.resolve()):
+        raise Problem("当前项目未配置激活核查脚本")
+    command = [
+        sys.executable,
+        str(script),
+        "--ledger",
+        str(ledger),
+        "--profile",
+        "main",
+        "--session",
+        "steam-key-check",
+        "--min-interval",
+        "1.5",
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            cwd=str(script.parent),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=900,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Problem("激活核查未完成，请确认 Steamworks 页面已登录") from exc
+    try:
+        payload = json.loads((result.stdout or "").strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError) as exc:
+        raise Problem("激活核查返回结果无效，请确认 Steamworks 页面已登录") from exc
+    if result.returncode != 0 or payload.get("error"):
+        raise Problem(str(payload.get("error") or "激活核查未完成，请确认 Steamworks 页面已登录"))
+    return {"checked": int(payload.get("checked") or 0), "results": payload.get("results") or [], "ledger": key_ledger(board)}
 
 
 def _write_key_ledger(path, raw_rows, fields):
@@ -658,6 +732,8 @@ def target_slots(manifest, target):
 def request(board, route, query, payload):
     if route == "keys":
         return key_ledger(board, payload)
+    if route == "keys-check" and payload is not None:
+        return key_activation_check(board)
     if route == "locate" and payload is not None:
         return locate_dropped_file(board, payload)
     if route == "snapshot":

@@ -133,6 +133,7 @@ export async function mount({ toolbar, workspace }) {
     keyFilter = "",
     keyTypeFilter = "all",
     keyStatusFilter = "all",
+    keyActivationFilter = "all",
     bulkKeyStatus = "sent",
     keyModel = null,
     keyRevision = 0,
@@ -385,6 +386,10 @@ export async function mount({ toolbar, workspace }) {
           keyStatusFilter = v;
           paintKeys();
         }),
+        segmented({ all: "全部", activated: "已激活", not_activated: "未激活", unknown: "未核查" }, keyActivationFilter, (v) => {
+          keyActivationFilter = v;
+          paintKeys();
+        }),
         el("div", null, "grow"),
       );
       const search = el("input");
@@ -404,6 +409,18 @@ export async function mount({ toolbar, workspace }) {
         const selected = new Set([...workspace.querySelectorAll(".key-select:checked")].map((node) => node.dataset.keyId));
         if (!selected.size) return notify("请先勾选 Key");
         for (const node of workspace.querySelectorAll(".key-status")) if (selected.has(node.dataset.keyId)) node.value = bulkKeyStatus;
+      }, "minor"));
+      toolbar.append(button("刷新已发激活状态", async () => {
+        try {
+          notify("正在核查已发 Key…");
+          const result = await api("publishing/keys-check", {});
+          keyModel = result.ledger;
+          controls();
+          paintKeys();
+          notify(`已核查 ${result.checked || 0} 枚 Key`);
+        } catch (error) {
+          notify(error?.message || "激活核查未完成，请确认 Steamworks 页面已登录");
+        }
       }, "minor"));
       toolbar.append(button("保存修改", saveKeys, "primary"));
       return;
@@ -1473,7 +1490,7 @@ export async function mount({ toolbar, workspace }) {
     const wrap = el("div", null, "keys-wrap");
     const summary = keyModel.summary || {};
     const stats = el("div", null, "keys-stats");
-    for (const [label, value, cls] of [["总计", summary.total || 0, ""], ["已发", summary.sent || 0, "sent"], ["预留·待发", summary.reserved || 0, "reserved"], ["未发", summary.unissued || 0, "unissued"]]) {
+    for (const [label, value, cls] of [["总计", summary.total || 0, ""], ["已发", summary.sent || 0, "sent"], ["已激活", summary.activated || 0, "activated"], ["预留·待发", summary.reserved || 0, "reserved"], ["未发", summary.unissued || 0, "unissued"]]) {
       const item = el("span", null, "key-stat " + cls);
       item.append(el("b", label), el("strong", String(value)));
       stats.append(item);
@@ -1486,13 +1503,14 @@ export async function mount({ toolbar, workspace }) {
     const table = el("table", null, "keys-table");
     const head = el("thead");
     const hr = el("tr");
-    for (const text of ["", "编号", "类型", "Steam 序列号", "状态", "领取人 / 主页", "活动/渠道", "联系方式", "派发方式", "发送时间", "备注"]) hr.append(el("th", text));
+    for (const text of ["", "编号", "类型", "Steam 序列号", "状态", "激活状态", "激活时间", "领取人 / 主页", "活动/渠道", "联系方式", "派发方式", "发送时间", "备注"]) hr.append(el("th", text));
     head.append(hr);
     const body = el("tbody");
     const query = keyFilter.trim().toLowerCase();
     const rows = keyModel.rows.filter((row) => {
       if (keyTypeFilter !== "all" && row.type !== keyTypeFilter) return false;
       if (keyStatusFilter !== "all" && row.status !== keyStatusFilter) return false;
+      if (keyActivationFilter !== "all" && row.activationStatus !== keyActivationFilter) return false;
       return !query || [row.number, row.recipient, row.channel, row.notes, row.contact, row.method].join(" ").toLowerCase().includes(query);
     });
     for (const row of rows) {
@@ -1522,6 +1540,9 @@ export async function mount({ toolbar, workspace }) {
       status.dataset.field = "status";
       status.dataset.keyId = row.id;
       tr.append(el("td", null).appendChild(status).parentElement);
+      const activation = el("span", row.activationStatusLabel || "未核查", "key-activation key-activation-" + row.activationStatus);
+      tr.append(el("td", null).appendChild(activation).parentElement);
+      tr.append(el("td", row.activationTime || "—", "mono key-activation-time"));
       const recipient = el("td", null);
       const recipientInput = keyInput(row.recipient, "recipient", row);
       const profileInput = keyInput(row.profile, "profile", row);

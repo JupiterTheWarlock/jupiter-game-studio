@@ -1,4 +1,4 @@
-import { api, button, el, formatBytes, fileURL, searchBox, notify } from "/ui.js";
+import { api, button, el, formatBytes, fileURL, searchBox, notify, segmented } from "/ui.js";
 import { optionSelect, pager, scanStrip, scopeSelect } from "/assets.js";
 
 const css = el("link");
@@ -21,9 +21,9 @@ export async function mount({ toolbar, workspace }) {
   search.type = "search";
   search.placeholder = "搜索音频路径";
   let scope = scopeSelect([], query.scope);
-  const state = optionSelect(STATES, query.state, "状态");
+  const state = segmented({ all: "全部", music: "音乐", sound: "音效", daw: "DAW" }, query.state || "all", (v) => { query.state = v === "all" ? "" : v; changed(); });
   const sort = optionSelect(SORTS, query.sort, "排序");
-  toolbar.append(scope, state, sort, el("div", null, "grow"), searchBox(search, "/"));
+  toolbar.append(scope, state, el("div", null, "grow"), searchBox(search, "/"));
 
   const shell = el("div", null, "audio-shell");
   const head = el("div", null, "audio-head");
@@ -99,6 +99,11 @@ export async function mount({ toolbar, workspace }) {
       el("span", formatBytes(a.bytes), "mono audio-size"),
       el("span", new Date(a.modified * 1000).toLocaleDateString(), "mono audio-date"),
     );
+    if (a.extension !== ".odb") {
+      const metrics = el("span", "…", "audio-metrics mono");
+      node.append(metrics);
+      api("audio/metrics?path=" + encodeURIComponent(a.path)).then((m) => { if (m.duration != null) metrics.textContent = `${Math.floor(m.duration / 60)}:${String(Math.round(m.duration % 60)).padStart(2, "0")}`; else metrics.textContent = "—"; }).catch(() => { metrics.textContent = "—"; });
+    }
     if (a.path === playing) queueMicrotask(paintPlaying);
     return node;
   }
@@ -122,8 +127,7 @@ export async function mount({ toolbar, workspace }) {
   }
   function changed() {
     query.scope = scope.value;
-    query.state = state.value;
-    query.sort = sort.value;
+    query.state = query.state || "";
     query.q = search.value.trim();
     localStorage.setItem("audio-query", JSON.stringify({ scope: query.scope, state: query.state, sort: query.sort }));
     scroller.scrollTop = 0;
@@ -134,7 +138,7 @@ export async function mount({ toolbar, workspace }) {
     clearTimeout(typing);
     typing = setTimeout(changed, 180);
   };
-  scope.onchange = state.onchange = sort.onchange = changed;
+  scope.onchange = changed;
   summary.textContent = "读取索引…";
   await refresh();
   return () => {

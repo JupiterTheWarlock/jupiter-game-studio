@@ -127,6 +127,13 @@
 .key-activation-unknown { color: var(--text3); }
 .key-activation-time { white-space: nowrap; color: var(--text2); }
 .keys-table td:nth-child(8) .key-edit { display: block; }
+
+.key-stock-note { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text2); }
+.key-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 92vw); z-index: 20; padding: 20px; background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 28px rgba(0,0,0,.2); display: grid; align-content: start; gap: 10px; }
+.key-drawer h3 { margin: 0 0 8px; }
+.key-drawer label { color: var(--text3); font-size: 12px; }
+.key-drawer input, .key-drawer select { width: 100%; box-sizing: border-box; }
+.drawer-close { position: absolute; right: 14px; top: 14px; }
 @media (max-width: 760px) {
   .keys-wrap { padding: 4px 8px 8px; }
   .keys-stats { overflow-x: auto; }

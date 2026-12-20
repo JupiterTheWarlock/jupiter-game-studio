@@ -1,4 +1,4 @@
-import { api, button, el, fileURL, formatBytes, searchBox } from "/ui.js";
+import { api, button, el, fileURL, formatBytes, searchBox, segmented, copyText, notify } from "/ui.js";
 import { optionSelect, pager, scanStrip, scopeSelect } from "/assets.js";
 
 const css = el("link");
@@ -24,10 +24,10 @@ export async function mount({ toolbar, workspace }) {
   search.type = "search";
   search.placeholder = "搜索路径或文件名";
   let scope = scopeSelect([], query.scope);
-  const type = optionSelect(TYPES, query.type, "类型");
-  const state = optionSelect(STATES, query.state, "状态");
+  const type = segmented(Object.fromEntries(TYPES.map(([value, label]) => [value || "all", label])), query.type || "all", (v) => { query.type = v === "all" ? "" : v; changed(); });
+  const state = segmented({ all: "全部", orphan: "未引用", "missing-meta": "缺 .meta", oversized: "超尺寸" }, query.state || "all", (v) => { query.state = v === "all" ? "" : v; changed(); });
   const sort = optionSelect(SORTS, query.sort, "排序");
-  toolbar.append(scope, type, state, sort, el("div", null, "grow"), searchBox(search, "/"));
+  toolbar.append(scope, type, state, el("div", null, "grow"), searchBox(search, "/"));
 
   const shell = el("div", null, "art-shell");
   const head = el("div", null, "art-head");
@@ -103,6 +103,7 @@ export async function mount({ toolbar, workspace }) {
     actions.append(
       button("打开原文件", () => api("action", { action: "open", path: d.path }), "minor"),
       button("打开所在位置", () => api("action", { action: "reveal", path: d.path }), "minor"),
+      button("复制 GUID", () => d.guid && copyText(d.guid).then(() => notify("GUID 已复制")), "minor"),
     );
     detail.append(actions);
     detail.append(el("h4", d.references.length ? `被 ${d.references.length} 个文件引用` : d.kind === "engine" ? "没有找到引用" : "工程外资产，不统计引用"));
@@ -136,9 +137,8 @@ export async function mount({ toolbar, workspace }) {
 
   function changed() {
     query.scope = scope.value;
-    query.type = type.value;
-    query.state = state.value;
-    query.sort = sort.value;
+    query.type = query.type || "";
+    query.state = query.state || "";
     query.q = search.value.trim();
     localStorage.setItem("art-query", JSON.stringify({ scope: query.scope, type: query.type, state: query.state, sort: query.sort }));
     scroller.scrollTop = 0;
@@ -149,7 +149,7 @@ export async function mount({ toolbar, workspace }) {
     clearTimeout(typing);
     typing = setTimeout(changed, 180);
   };
-  scope.onchange = type.onchange = state.onchange = sort.onchange = changed;
+  scope.onchange = changed;
   summary.textContent = "读取索引…";
   await refresh();
   return () => {

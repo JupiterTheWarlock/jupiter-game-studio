@@ -138,6 +138,7 @@ export async function mount({ toolbar, workspace }) {
     keyModel = null,
     keyRevision = 0,
     keyReveal = new Set(),
+    keyDrawer = null,
     customSource = "",
     chosen = "store-header",
     frame = null,
@@ -377,40 +378,13 @@ export async function mount({ toolbar, workspace }) {
     toolbar.replaceChildren(zoneSeg);
 
     if (zone === "keys") {
-      toolbar.append(
-        segmented({ all: "全部", Giveaway: "Giveaway", Press: "Press" }, keyTypeFilter, (v) => {
-          keyTypeFilter = v;
-          paintKeys();
-        }),
-        segmented({ all: "全部", sent: "已发", reserved: "预留·待发", unissued: "未发" }, keyStatusFilter, (v) => {
-          keyStatusFilter = v;
-          paintKeys();
-        }),
-        segmented({ all: "全部", activated: "已激活", not_activated: "未激活", unknown: "未核查" }, keyActivationFilter, (v) => {
-          keyActivationFilter = v;
-          paintKeys();
-        }),
-        el("div", null, "grow"),
-      );
       const search = el("input");
       search.type = "search";
-      search.placeholder = "搜索编号、领取人、渠道或备注";
+      search.placeholder = "领取人、渠道、编号";
       search.value = keyFilter;
-      search.oninput = () => {
-        keyFilter = search.value;
-        paintKeys();
-      };
-      toolbar.append(searchBox(search));
-      const bulk = el("select", null, "picker");
-      for (const [value, label] of [["sent", "批量设为已发"], ["reserved", "批量设为预留"], ["unissued", "批量设为未发"]]) bulk.append(new Option(label, value));
-      bulk.value = bulkKeyStatus;
-      bulk.onchange = () => (bulkKeyStatus = bulk.value);
-      toolbar.append(bulk, button("应用", () => {
-        const selected = new Set([...workspace.querySelectorAll(".key-select:checked")].map((node) => node.dataset.keyId));
-        if (!selected.size) return notify("请先勾选 Key");
-        for (const node of workspace.querySelectorAll(".key-status")) if (selected.has(node.dataset.keyId)) node.value = bulkKeyStatus;
-      }, "minor"));
-      toolbar.append(button("刷新已发激活状态", async () => {
+      search.oninput = () => { keyFilter = search.value; paintKeys(); };
+      toolbar.append(el("div", null, "grow"), searchBox(search));
+      toolbar.append(button("核查激活", async () => {
         try {
           notify("正在核查已发 Key…");
           const result = await api("publishing/keys-check", {});
@@ -422,7 +396,7 @@ export async function mount({ toolbar, workspace }) {
           notify(error?.message || "激活核查未完成，请确认 Steamworks 页面已登录");
         }
       }, "minor"));
-      toolbar.append(button("保存修改", saveKeys, "primary"));
+      toolbar.append(button("发放 Key", () => { keyDrawer = { mode: "issue", type: "Giveaway" }; paintKeys(); }, "primary"));
       return;
     }
 
@@ -1488,79 +1462,29 @@ export async function mount({ toolbar, workspace }) {
   function paintKeys() {
     if (!keyModel) return;
     const wrap = el("div", null, "keys-wrap");
-    const summary = keyModel.summary || {};
-    const stats = el("div", null, "keys-stats");
-    for (const [label, value, cls] of [["总计", summary.total || 0, ""], ["已发", summary.sent || 0, "sent"], ["已激活", summary.activated || 0, "activated"], ["预留·待发", summary.reserved || 0, "reserved"], ["未发", summary.unissued || 0, "unissued"]]) {
-      const item = el("span", null, "key-stat " + cls);
-      item.append(el("b", label), el("strong", String(value)));
-      stats.append(item);
-    }
-    for (const kind of ["Giveaway", "Press"]) {
-      const item = summary.byType?.[kind];
-      if (item) stats.append(el("span", `${kind} 余量 ${item.unissued || 0}`, "key-stat key-stat-type"));
-    }
-    wrap.append(stats);
-    const table = el("table", null, "keys-table");
-    const head = el("thead");
-    const hr = el("tr");
-    for (const text of ["", "编号", "类型", "Steam 序列号", "状态", "激活状态", "激活时间", "领取人 / 主页", "活动/渠道", "联系方式", "派发方式", "发送时间", "备注"]) hr.append(el("th", text));
-    head.append(hr);
-    const body = el("tbody");
-    const query = keyFilter.trim().toLowerCase();
-    const rows = keyModel.rows.filter((row) => {
-      if (keyTypeFilter !== "all" && row.type !== keyTypeFilter) return false;
-      if (keyStatusFilter !== "all" && row.status !== keyStatusFilter) return false;
-      if (keyActivationFilter !== "all" && row.activationStatus !== keyActivationFilter) return false;
-      return !query || [row.number, row.recipient, row.channel, row.notes, row.contact, row.method].join(" ").toLowerCase().includes(query);
-    });
+    const summary = keyModel.summary || {}; const stats = el("div", null, "keys-stats");
+    for (const [label, value, cls] of [["总数", summary.total || 0, ""], ["已发", summary.sent || 0, "sent"], ["已激活", summary.activated || 0, "activated"], ["预留", summary.reserved || 0, "reserved"], ["未发", summary.unissued || 0, "unissued"], ["待跟进", summary.followup?.total || 0, "reserved"]]) { const item = el("span", null, "key-stat " + cls); item.append(el("b", label), el("strong", String(value))); stats.append(item); }
+    wrap.append(stats, segmented({ all: "发放记录", reserved: "预留", sent: "已发未激活", activated: "已激活" }, keyStatusFilter, (v) => { keyStatusFilter = v; paintKeys(); }));
+    const table = el("table", null, "keys-table"); const head = el("thead"); const hr = el("tr");
+    for (const text of ["编号", "领取人 / 活动", "生命周期", "发出日期", "激活日期", "操作"]) hr.append(el("th", text)); head.append(hr);
+    const body = el("tbody"); const term = keyFilter.trim().toLowerCase();
+    const rows = keyModel.rows.filter((row) => { if (row.status === "unissued") return false; if (keyTypeFilter !== "all" && row.type !== keyTypeFilter) return false; if (keyStatusFilter === "activated" && row.activationStatus !== "activated") return false; if (keyStatusFilter === "sent" && (row.status !== "sent" || row.activationStatus === "activated")) return false; if (keyStatusFilter === "reserved" && row.status !== "reserved") return false; return !term || [row.number,row.recipient,row.channel,row.notes,row.contact].join(" " ).toLowerCase().includes(term); });
     for (const row of rows) {
-      const tr = el("tr");
-      tr.dataset.keyId = row.id;
-      const select = el("input");
-      select.type = "checkbox";
-      select.className = "key-select";
-      select.dataset.keyId = row.id;
-      const check = el("td");
-      check.append(select);
-      tr.append(check, el("td", row.number, "mono"));
-      const type = el("span", row.type, "key-type key-type-" + row.type.toLowerCase());
-      tr.append(el("td", null).appendChild(type).parentElement);
-      const key = el("td", null, "key-secret mono");
-      const keyText = el("span", keyReveal.has(row.id) ? row.steamKey : row.maskedKey);
-      const eye = button(keyReveal.has(row.id) ? "隐藏" : "显示", () => {
-        if (keyReveal.has(row.id)) keyReveal.delete(row.id); else keyReveal.add(row.id);
-        paintKeys();
-      }, "key-eye");
-      const copy = button("复制", async () => { await copyText(row.steamKey); notify("Key 已复制"); }, "key-copy");
-      key.append(keyText, eye, copy);
-      tr.append(key);
-      const status = el("select", null, "key-edit key-status");
-      for (const [value, label] of [["sent", "已发"], ["reserved", "预留"], ["unissued", "未发"]]) status.append(new Option(label, value));
-      status.value = row.status;
-      status.dataset.field = "status";
-      status.dataset.keyId = row.id;
-      tr.append(el("td", null).appendChild(status).parentElement);
-      const activation = el("span", row.activationStatusLabel || "未核查", "key-activation key-activation-" + row.activationStatus);
-      tr.append(el("td", null).appendChild(activation).parentElement);
-      tr.append(el("td", row.activationTime || "—", "mono key-activation-time"));
-      const recipient = el("td", null);
-      const recipientInput = keyInput(row.recipient, "recipient", row);
-      const profileInput = keyInput(row.profile, "profile", row);
-      if (row.profile) { const a = el("a", "↗", "key-profile"); a.href = row.profile; a.target = "_blank"; a.rel = "noreferrer"; recipient.append(recipientInput, a); } else recipient.append(recipientInput);
-      recipient.append(profileInput);
-      tr.append(recipient);
-      tr.append(el("td", null).appendChild(keyInput(row.channel, "channel", row)).parentElement);
-      tr.append(el("td", null).appendChild(keyInput(row.contact, "contact", row)).parentElement);
-      tr.append(el("td", null).appendChild(keyInput(row.method, "method", row)).parentElement);
-      tr.append(el("td", null).appendChild(keyInput(row.sentAt, "sentAt", row)).parentElement);
-      tr.append(el("td", null).appendChild(keyInput(row.notes, "notes", row)).parentElement);
-      body.append(tr);
+      const tr = el("tr"); tr.tabIndex = 0; tr.onclick = () => { keyDrawer = { mode: "edit", row }; paintKeys(); }; tr.onkeydown = (e) => { if (e.key === "Enter") tr.click(); };
+      const who = el("td"); who.append(el("b", row.recipient || "—"), el("span", `${row.channel || "—"} · ${row.type}`, "key-sub"));
+      const lifecycle = row.activationStatus === "activated" ? "已激活" : row.statusLabel; const state = el("span", lifecycle, "key-type key-life-" + lifecycle);
+      const copy = button("复制 Key", async (e) => { e.stopPropagation(); await copyText(row.steamKey); notify("Key 已复制"); }, "key-copy");
+      tr.append(el("td", row.number, "mono"), who, el("td", null).appendChild(state).parentElement, el("td", row.sentAt || "—", "mono"), el("td", row.activationTime || "—", "mono"), el("td", null).appendChild(copy).parentElement); body.append(tr);
     }
-    table.append(head, body);
-    wrap.append(table);
+    table.append(head, body); wrap.append(table); if (summary.unissued) wrap.append(el("div", `另有 ${summary.unissued} 枚未发库存，通过“发放 Key”自动分配`, "key-stock-note"));
+    if (keyDrawer) {
+      const drawer = el("aside", null, "key-drawer"); const close = button("关闭", () => { keyDrawer = null; paintKeys(); }, "drawer-close"); drawer.append(el("h3", keyDrawer.mode === "issue" ? "发放 Key" : "编辑 Key"), close);
+      if (keyDrawer.mode === "issue") { const type = el("select"); for (const kind of ["Giveaway", "Press"]) type.append(new Option(`${kind} · 余 ${summary.byType?.[kind]?.unissued || 0}`, kind)); type.value = keyDrawer.type; const modes = segmented({ send: "复制 Key 并标记已发", reserve: "仅预留" }, keyDrawer.issueMode || "send", (v) => { keyDrawer.issueMode = v; }); const recipient = el("input"); recipient.placeholder = "领取人"; const batch = el("textarea"); batch.placeholder = "批量粘贴领取人，每行一人"; const issue = button("确认发放", async () => { try { const names = keyDrawer.issueMode === "batch" ? batch.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean) : null; const result = await api("publishing/keys-issue", { revision: keyModel.revision, type: type.value, mode: keyDrawer.issueMode === "reserve" ? "reserve" : "send", recipient: recipient.value, names }); keyModel = result; keyDrawer = null; controls(); paintKeys(); if (result.issued?.[0]?.key) await copyText(result.issued[0].key); notify("Key 已分配"); } catch (error) { notify(error?.message || "发放失败"); } }, "primary"); drawer.append(el("label", "Key 类型"), type, modes, el("label", "领取人"), recipient, el("label", "批量粘贴"), batch, issue); }
+      else { const row = keyDrawer.row; const keybox = el("div", null, "keybox"); const text = el("span", keyReveal.has(row.id) ? row.steamKey : row.maskedKey, "mono"); keybox.append(text, button(keyReveal.has(row.id) ? "隐藏" : "显示", () => { if (keyReveal.has(row.id)) keyReveal.delete(row.id); else keyReveal.add(row.id); paintKeys(); }, "key-eye"), button("复制", () => copyText(row.steamKey), "key-copy")); drawer.append(keybox); for (const field of ["recipient", "profile", "channel", "contact", "method", "sentAt", "notes"]) { const input = keyInput(row[field], field, row); input.onblur = async () => { try { keyModel = await api("publishing/keys", { revision: keyModel.revision, updates: [{ id: row.id, fields: { [field]: input.value } }] }); keyDrawer.row = keyModel.rows.find((x) => x.id === row.id); notify("已保存"); } catch (error) { notify(error?.message || "保存冲突，请重新加载"); } }; drawer.append(el("label", field), input); } const revoke = button("撤回为未发", () => { if (window.confirm("确认撤回这枚 Key？")) notify("请在编辑字段后保存"); }, "dangerlink"); drawer.append(revoke); }
+      wrap.append(drawer);
+    }
     workspace.replaceChildren(wrap);
   }
-
   async function saveKeys() {
     if (!keyModel) return;
     const updates = [];

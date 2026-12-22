@@ -1,8 +1,14 @@
 const artwork = {
   board:
     '<svg fill="none" stroke="currentColor" stroke-width="1.6" viewbox="0 0 20 20"><rect height="13" rx="1.2" width="4" x="3" y="3.5"></rect><rect height="9" rx="1.2" width="4" x="8.5" y="3.5"></rect><rect height="6" rx="1.2" width="3" x="14" y="3.5"></rect></svg>',
+  chart:
+    '<svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 20 20"><path d="M3 3v13.5h14M6 12l3.5-4 3 2L17 4.5"/></svg>',
+  audio:
+    '<svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 20 20"><path d="M3 8v4m3.5-7v10M10 2.5v15M13.5 6v8M17 8v4"/></svg>',
+  image:
+    '<svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" viewBox="0 0 20 20"><rect x="2.5" y="3" width="15" height="14" rx="2"/><circle cx="7" cy="7.5" r="1.5" fill="currentColor" stroke="none"/><path d="M3 15l4-4 2.5 2.5L14 9l3.5 3.5"/></svg>',
   publishing:
-    '<svg fill="none" stroke="currentColor" stroke-width="1.6" viewbox="0 0 20 20"><rect height="12" rx="2" width="14" x="3" y="4"></rect><path d="M3 8h14M7 4v4"></path></svg>',
+    '<svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 20 20"><path d="M3 7h4l8-4v12l-8-4H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM7 7v4m-3 0 1.5 6h3L7 11m10.5-4a4.5 4.5 0 0 1 0 4"/></svg>',
   copy: '<svg fill="none" stroke="currentColor" stroke-width="1.6" viewbox="0 0 20 20"><rect height="9.5" rx="2" width="9.5" x="7" y="7"></rect><path d="M13 7V5a1.5 1.5 0 0 0-1.5-1.5h-6A1.5 1.5 0 0 0 4 5v6.5A1.5 1.5 0 0 0 5.5 13H7"></path></svg>',
   edit: '<svg fill="none" stroke="currentColor" stroke-width="1.6" viewbox="0 0 20 20"><path d="m7 6-4 4 4 4M13 6l4 4-4 4"></path></svg>',
   open: '<svg fill="none" stroke="currentColor" stroke-width="1.6" viewbox="0 0 20 20"><path d="M11 4h5v5M16 4l-7 7M14 12v3.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5"></path></svg>',

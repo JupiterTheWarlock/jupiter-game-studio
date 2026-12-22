@@ -698,7 +698,7 @@ function discovery(games) {
   const own = {
     name,
     original: name,
-    aliases: Array.isArray(meta.aliases) ? meta.aliases : [],
+    aliases: Array.isArray(data.metadata?.aliases) ? data.metadata.aliases : [],
     small: slots["store-small"].path,
     shots: shots.map((k) => slots[k].path),
     tags,

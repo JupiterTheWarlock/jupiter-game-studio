@@ -1,5 +1,6 @@
 export const pages = {
   store: ["商店详情", "store", "coming"],
+  demos: ["试用中心", "discover", "demos"],
   featured: ["推荐轮播", "discover", "featured"],
   search: ["搜索列表", "discover", "search"],
   ranking: ["热销列表", "discover", "search"],

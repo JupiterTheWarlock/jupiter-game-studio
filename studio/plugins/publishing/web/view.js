@@ -63,7 +63,7 @@ const assetOrder = [
 const slotRank = (s) =>
   assetOrder.includes(s.key) ? assetOrder.indexOf(s.key) : 100;
 const pageGroups = [
-  ["store", "featured", "search", "ranking", "offers", "hover"],
+  ["store", "demos", "featured", "search", "ranking", "offers", "hover"],
   ["library", "shelf"],
   ["popup", "news", "article"],
   ["achievements", "toast"],
@@ -120,7 +120,9 @@ export async function mount({ toolbar, workspace }) {
       : "posts",
     utmTarget = initParams.get("target") || defaultSteamTarget,
     lang = initParams.get("lang") || "schinese",
-    page = initParams.get("page") === "search" ? "search" : "store",
+    page = Object.hasOwn(pages, initParams.get("page"))
+      ? initParams.get("page")
+      : "store",
     reference = "",
     query = "",
     device = "desktop",
@@ -232,7 +234,7 @@ export async function mount({ toolbar, workspace }) {
       panel.append(row);
     };
     if (
-      ["store", "featured", "search", "offers", "hover", "ranking"].includes(
+      ["store", "demos", "featured", "search", "offers", "hover", "ranking"].includes(
         page,
       )
     ) {
@@ -445,6 +447,7 @@ export async function mount({ toolbar, workspace }) {
         if (
           [
             "store",
+            "demos",
             "search",
             "featured",
             "offers",

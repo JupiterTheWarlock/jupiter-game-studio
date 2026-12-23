@@ -637,6 +637,145 @@ function studyPrice(game) {
   price.append(document.createTextNode(game.price || ""));
   return price;
 }
+function demosHub(games) {
+  host.append(top());
+  const isDemoTarget = target === "demo";
+  const demoCtx = isDemoTarget ? slots : peerSlots;
+  const demoModel = isDemoTarget ? data : data.peer;
+  const demoName = demoModel?.copy?.name || name;
+  const demoShort = demoModel?.copy?.short || copy.short || "";
+  const tags = localizedTags();
+  const freeDemoText = zh ? "免费试用版" : "Free Demo";
+  const installDemoText = zh ? "安装试用版" : "Install Demo";
+  const hubTitleText = zh ? "试玩" : "Free Demos";
+  const popularTitleText = zh ? "热门游戏试用版" : "Popular Demos";
+  const trailerPreviewText = (zh ? "宣传片预览" : "Trailer Preview") + " | " + demoName;
+  const newBadgeText = zh ? "新品" : "New";
+
+  const hub = block("demos-hub");
+  host.append(hub);
+  hub.append(block("demos-title-bar", element("h1", null, hubTitleText)));
+
+  // 1. Top Hero Carousel (Left 16:9 trailer/shot preview + Right store-main 1232x706 with green Demo ribbon)
+  const heroMedia = block(
+    "demos-hero-media",
+    element("span", "demos-preview-badge", trailerPreviewText),
+    image("shot-01", "demos-hero-shot", demoCtx),
+  );
+  const heroMainCap = block(
+    "demos-hero-cap-wrap store_capsule",
+    image("store-main", "demos-hero-cap", demoCtx),
+  );
+  accountFlag(heroMainCap, modeFor(demoCtx), flagTerms);
+  const heroRight = block(
+    "demos-hero-side",
+    heroMainCap,
+    block(
+      "demos-hero-tags",
+      ...tags.slice(0, 6).map((t) => element("span", "app_tag", t)),
+    ),
+    element("p", "demos-hero-desc", demoShort),
+    block("demos-install-btn", installDemoText),
+  );
+  hub.append(
+    block("demos-hero", heroMedia, heroRight),
+    block(
+      "demos-dots",
+      ...Array.from({ length: 8 }, (_, i) =>
+        element("span", i === 0 ? "demos-dot active" : "demos-dot"),
+      ),
+    ),
+  );
+
+  // Category navigation strip matching store.steampowered.com/demos/
+  const catLabels = zh
+    ? ["精选作品", "动作", "冒险", "休闲", "角色扮演", "模拟", "策略", "体育和竞速"]
+    : ["Featured", "Action", "Adventure", "Casual", "RPG", "Simulation", "Strategy", "Sports"];
+  hub.append(
+    block(
+      "demos-cat-bar",
+      ...catLabels.map((t, i) =>
+        element("span", i === 0 ? "demos-cat active" : "demos-cat", t),
+      ),
+    ),
+  );
+
+  const peers = Object.values(games).filter((g) => g.header);
+  function peerRibbon() {
+    const r = element("img", "demos-peer-ribbon");
+    r.src = "steam/ribbon-header_2x.png";
+    r.alt = "";
+    return r;
+  }
+  function hubHeaderCard(gameOrOwn) {
+    const isOwn = gameOrOwn === "own";
+    const artWrap = block("demos-card-art store_capsule");
+    if (isOwn) {
+      artWrap.append(image("store-header", "", demoCtx));
+      accountFlag(artWrap, modeFor(demoCtx), flagTerms);
+      artWrap.onclick = () => navigate("store", "coming");
+    } else {
+      artWrap.append(studyImage(gameOrOwn.header), peerRibbon());
+    }
+    const foot = block(
+      "demos-card-foot",
+      element("span", "platform-win"),
+      element("span", "demos-free-label", freeDemoText),
+    );
+    return block(isOwn ? "demos-card is-own" : "demos-card", artWrap, foot);
+  }
+
+  // 2. 3-Column Popular Demos Header Capsule Grid (373x174 — the primary 45.6% Demo Hub exposure slot)
+  const grid3Items = [peers[1], "own", peers[2], peers[0], peers[3], peers[4]].filter(Boolean);
+  hub.append(
+    block(
+      "demos-panel",
+      element("h2", "demos-sec-title", popularTitleText),
+      block("demos-grid-3", ...grid3Items.map(hubHeaderCard)),
+    ),
+  );
+
+  // 3. Wide Browse Rows (318x149 store-header on left + metadata & Install Demo on right)
+  function wideDemoRow(gameOrOwn) {
+    const isOwn = gameOrOwn === "own";
+    const cap = block("demos-row-cap store_capsule");
+    if (isOwn) {
+      cap.append(image("store-header", "", demoCtx));
+      accountFlag(cap, modeFor(demoCtx), flagTerms);
+    } else {
+      cap.append(studyImage(gameOrOwn.header), peerRibbon());
+    }
+    const rowTitle = isOwn ? demoName : gameOrOwn.name + " Demo";
+    const rowTags = (isOwn ? tags : gameOrOwn.tags || []).slice(0, 5);
+    const rowDate = isOwn ? L("Store_ComingSoon_ComingSoon") : gameOrOwn.release || "";
+    const meta = block(
+      "demos-row-meta",
+      element("strong", "demos-row-title", rowTitle),
+      block("demos-row-tags", ...rowTags.map((t) => element("span", "app_tag", t))),
+      block("demos-row-sub", element("span", null, rowDate), element("span", "platform-win")),
+    );
+    const right = block(
+      "demos-row-actions",
+      ...(isOwn ? [element("span", "demos-new-pill", newBadgeText)] : []),
+      element("span", "demos-free-label", freeDemoText),
+      element("span", "demos-row-btn", installDemoText),
+    );
+    const row = block(isOwn ? "demos-row is-own" : "demos-row", cap, meta, right);
+    if (isOwn) row.onclick = () => navigate("store", "coming");
+    return row;
+  }
+  const rowItems = [peers[5] || peers[1], "own", peers[6] || peers[2]].filter(Boolean);
+  hub.append(block("demos-list", ...rowItems.map(wideDemoRow)));
+
+  // 4. 2-Column Large Header Capsule Cards (556x260)
+  const grid2Items = ["own", peers[1] || peers[0]].filter(Boolean);
+  hub.append(
+    block(
+      "demos-panel",
+      block("demos-grid-2", ...grid2Items.map(hubHeaderCard)),
+    ),
+  );
+}
 function discovery(games) {
   host.append(top());
   const page = block("discovery");
@@ -1247,7 +1386,9 @@ async function renderPreview(e) {
       if (!response.ok) throw Error("无法读取商店对标资料");
       const games = await response.json(),
         id = current.searchParams.get("reference");
-      if (id && sub === "search" && Object.hasOwn(games, id)) {
+      if (sub === "demos") {
+        demosHub(games);
+      } else if (id && sub === "search" && Object.hasOwn(games, id)) {
         referenceStore(games[id], current.searchParams.get("query") || "");
         document.body.dataset.reference = id;
       } else discovery(games);

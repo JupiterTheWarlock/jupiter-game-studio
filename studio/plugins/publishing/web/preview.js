@@ -238,14 +238,16 @@ function rich(bb) {
         .replaceAll("<", "&lt;")
         .replaceAll(">", "&gt;");
   const parsed = escape(bb || "")
+    .replaceAll("[p]", '<p class="bb_paragraph">')
+    .replaceAll("[/p]", "</p>")
     .replace(/\[h2\]([\s\S]*?)\[\/h2\]/g, '<h2 class="bb_tag">$1</h2>')
     .replace(/\[b\]([\s\S]*?)\[\/b\]/g, "<strong>$1</strong>")
-    .replaceAll("[list]", "<ul>")
+    .replaceAll("[list]", '<ul class="bb_ul">')
     .replaceAll("[/list]", "</ul>")
     .replace(/\[\*\]([^\n]*)/g, "<li>$1</li>")
     .replace(
       /\[img src="\{STEAM_APP_IMAGE\}\/extras\/[^"\]]+"\]\[\/img\]/g,
-      "<i data-loop></i>",
+      '<span class="bb_img_ctn"><i data-loop></i></span>',
     )
     .replace(/\n\n/g, "<br><br>");
   body.innerHTML = parsed;
@@ -364,10 +366,8 @@ function store() {
   const header = right.querySelector(".game_header_image_full");
   if (header)
     header.replaceWith(image("store-header", "game_header_image_full"));
-  if (target === "demo") {
-    const nameTag = right.querySelector(".apphub_AppName");
-    if (nameTag) nameTag.textContent = name;
-  }
+  const nameTag = right.querySelector(".apphub_AppName");
+  if (nameTag) nameTag.textContent = name;
   const short = right.querySelector(".game_description_snippet");
   if (short) {
     short.textContent = copy.short || "";
@@ -490,7 +490,7 @@ function store() {
     };
   }
   const details = side.querySelector("#appDetailsUnderlinedLinks");
-  if (details && target === "demo") {
+  if (details) {
     const first = details.querySelector("b");
     const next = first?.nextSibling;
     if (next?.nodeType === 3) next.textContent = " " + name;
@@ -645,12 +645,13 @@ function demosHub(games) {
   const demoName = demoModel?.copy?.name || name;
   const demoShort = demoModel?.copy?.short || copy.short || "";
   const tags = localizedTags();
-  const freeDemoText = zh ? "免费试用版" : "Free Demo";
-  const installDemoText = zh ? "安装试用版" : "Install Demo";
-  const hubTitleText = zh ? "试玩" : "Free Demos";
-  const popularTitleText = zh ? "热门游戏试用版" : "Popular Demos";
-  const trailerPreviewText = (zh ? "宣传片预览" : "Trailer Preview") + " | " + demoName;
-  const newBadgeText = zh ? "新品" : "New";
+  const terms = chrome.demos || {};
+  const freeDemoText = terms.free || (zh ? "免费试用版" : "Free Demo");
+  const installDemoText = terms.install || (zh ? "安装试用版" : "Install Demo");
+  const hubTitleText = terms.title || (zh ? "试玩" : "Free Demos");
+  const popularTitleText = terms.popular || (zh ? "热门游戏试用版" : "Popular Demos");
+  const trailerPreviewText = (terms.trailer || (zh ? "宣传片预览" : "Trailer Preview")) + " | " + demoName;
+  const newBadgeText = terms.new || (zh ? "新品" : "New");
 
   const hub = block("demos-hub");
   host.append(hub);
@@ -688,9 +689,9 @@ function demosHub(games) {
   );
 
   // Category navigation strip matching store.steampowered.com/demos/
-  const catLabels = zh
+  const catLabels = terms.categories || (zh
     ? ["精选作品", "动作", "冒险", "休闲", "角色扮演", "模拟", "策略", "体育和竞速"]
-    : ["Featured", "Action", "Adventure", "Casual", "RPG", "Simulation", "Strategy", "Sports"];
+    : ["Featured", "Action", "Adventure", "Casual", "RPG", "Simulation", "Strategy", "Sports"]);
   hub.append(
     block(
       "demos-cat-bar",
@@ -1375,6 +1376,22 @@ async function renderPreview(e) {
         .then((all) => all[lang]),
     ]);
     peerSlots = Object.fromEntries(data.peer.slots.map((s) => [s.key, s]));
+    // The older Steam snapshots predate Italian interface support.
+    const supported = data.metadata?.languages?.interface || [];
+    if (lang !== "italian" && supported.includes("italian")) {
+      const table = fragment(chrome.languages).querySelector("#languageTable");
+      const rows = table.querySelectorAll("tr:has(td.ellipsis)");
+      if (rows.length && rows.length + 1 === supported.length) {
+        const row = rows[rows.length - 1].cloneNode(true);
+        row.querySelector("td.ellipsis").textContent = new Intl.DisplayNames(
+          [chrome.locale], { type: "language" },
+        ).of("it");
+        rows[rows.length - 1].after(row);
+        const more = table.querySelector(".all_languages");
+        if (more) more.textContent = more.textContent.replace(String(rows.length), String(supported.length));
+        chrome.languages = table.outerHTML;
+      }
+    }
     labels = chrome.labels;
     document.documentElement.lang = chrome.locale;
     document.title = name + " · Steam";

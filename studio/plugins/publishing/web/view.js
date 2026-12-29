@@ -32,6 +32,7 @@ const langs = {
   polish: "Polski",
   turkish: "Türkçe",
   thai: "ไทย",
+  italian: "Italiano",
 };
 
 const pt = settings.publishingTargets || {};

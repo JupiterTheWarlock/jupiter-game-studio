@@ -269,12 +269,16 @@ class Handler(serve.Handler):
             and re.fullmatch(r"[a-z]+\.json", route[3])
         ):
             if getattr(board, "active_project", None):
-                for candidate in (
-                    board.root / "Docs" / "Shared" / "Publishing" / "benchmarks" / route[3],
-                    board.root / "tools" / "workbench" / "plugins" / "publishing" / "web" / "benchmarks" / route[3],
-                ):
-                    if candidate.is_file():
-                        return self.send_payload(candidate.read_bytes(), "application/json; charset=utf-8")
+                directories = (
+                    board.root / "Docs" / "Shared" / "Publishing" / "benchmarks",
+                    board.root / "tools" / "workbench" / "plugins" / "publishing" / "web" / "benchmarks",
+                )
+                filenames = (route[3], "english.json") if route[3] == "italian.json" else (route[3],)
+                for filename in filenames:
+                    for directory in directories:
+                        candidate = directory / filename
+                        if candidate.is_file():
+                            return self.send_payload(candidate.read_bytes(), "application/json; charset=utf-8")
             return self.send_payload({})
 
         directory = HERE / "web"

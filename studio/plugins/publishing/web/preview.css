@@ -910,6 +910,28 @@ video {
   width: 100%;
   max-width: 780px;
 }
+.game_area_description[data-slot="copy"] {
+  font: 400 14px/21px "Motiva Sans", sans-serif;
+  color: #acb2b8;
+}
+.game_area_description[data-slot="copy"] h2.bb_tag {
+  padding-top: 2px;
+  font: 400 15px/26px "Motiva Sans", sans-serif;
+}
+.game_area_description p.bb_paragraph {
+  margin: 7px 0;
+}
+.game_area_description .bb_img_ctn {
+  display: inline-block;
+  max-width: 100%;
+}
+.game_area_description .bb_img_ctn video {
+  vertical-align: baseline;
+}
+.game_area_description ul.bb_ul {
+  margin: 0 0 0 16px;
+  padding: 0;
+}
 .sale-wall .vertical-tile {
   width: 190px;
   max-width: 30%;

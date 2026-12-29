@@ -7,6 +7,31 @@ from studio import registry, server
 
 
 class StudioExtensionsTest(unittest.TestCase):
+    def test_steam_heading_spacing(self):
+        from studio.plugins.publishing import backend
+
+        copy = "Intro\n\n## Title\n\nFirst\n\nSecond\n\n[GIF 1]\n\n## Features\n\n- Item"
+        self.assertEqual(
+            backend._copy_bbcode(copy, ["clip"]),
+            '[p]Intro[/p][h2]Title[/h2][p]First[/p][p]Second[/p]'
+            '[p][img src="{STEAM_APP_IMAGE}/extras/clip"][/img][/p]'
+            '[h2]Features[/h2][list]\n[*]Item\n[/list]',
+        )
+
+    def test_steam_locale_resources(self):
+        from studio.plugins.publishing import backend
+
+        steam = Path(backend.__file__).parent / "web" / "steam"
+        flags = json.loads((steam / "account-flags.json").read_text("utf-8"))
+        self.assertEqual(backend.LOCALES["italian"], "it")
+        self.assertEqual(set(flags), set(backend.LOCALES))
+        for lang in backend.LOCALES:
+            with self.subTest(lang=lang):
+                template = json.loads((steam / f"{lang}.json").read_text("utf-8"))
+                self.assertIn("game_description_snippet", template["summary"])
+                self.assertTrue(template["labels"]["GameAction_Download"])
+                self.assertTrue(flags[lang]["ranking"])
+
     def test_project_plugin_discovery_and_isolation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

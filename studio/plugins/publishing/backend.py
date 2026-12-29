@@ -21,8 +21,8 @@ from serve import Problem
 MANIFEST = "Docs/Shared/Publishing/publishing-manifest.json"
 LOCALES = dict(
     zip(
-        "english schinese tchinese japanese koreana russian german french spanish latam brazilian polish turkish thai".split(),
-        "en zh-Hans zh-Hant ja ko ru de fr es es pt-BR pl tr th".split(),
+        "english schinese tchinese japanese koreana russian german french spanish latam brazilian polish turkish thai italian".split(),
+        "en zh-Hans zh-Hant ja ko ru de fr es es pt-BR pl tr th it".split(),
         strict=True,
     )
 )
@@ -459,33 +459,39 @@ def _copy_section(document, number):
 
 def _copy_bbcode(markdown, images):
     lines = []
+    paragraph = []
     count = 0
     in_list = False
-    for line in markdown.splitlines():
+    # A final blank line closes the last paragraph or list.
+    for line in markdown.splitlines() + [""]:
         bullet = line.startswith("- ")
-        if bullet != in_list:
-            lines.append("[list]" if bullet else "[/list]")
-            in_list = bullet
         marker = re.fullmatch(r"\[.*?GIF\s*(\d+).*\]", line, re.I)
+        if paragraph and (not line.strip() or bullet or marker or line.startswith("## ")):
+            lines.append("[p]" + " ".join(paragraph) + "[/p]")
+            paragraph.clear()
+        if bullet != in_list:
+            lines.append("[list]\n" if bullet else "[/list]")
+            in_list = bullet
+        if not line.strip():
+            continue
         if marker:
             count += 1
             if int(marker[1]) != count or count > len(images):
                 raise ValueError("动图编号与商店资产不一致")
             lines.append(
-                f'[img src="{{STEAM_APP_IMAGE}}/extras/{images[count - 1]}"][/img]'
+                f'[p][img src="{{STEAM_APP_IMAGE}}/extras/{images[count - 1]}"][/img][/p]'
             )
             continue
         line = re.sub(r"\*\*(.+?)\*\*", r"[b]\1[/b]", line)
         if line.startswith("## "):
-            line = "[h2]" + line[3:] + "[/h2]"
-        if bullet:
-            line = "[*]" + line[2:]
-        lines.append(line)
-    if in_list:
-        lines.append("[/list]")
+            lines.append("[h2]" + line[3:] + "[/h2]")
+        elif bullet:
+            lines.append("[*]" + line[2:] + "\n")
+        else:
+            paragraph.append(line)
     if images and count != len(images):
         raise ValueError("正文动图数量与商店资产不一致")
-    return "\n".join(lines)
+    return "".join(lines)
 
 
 def _loop_image_names(chosen, target_meta):

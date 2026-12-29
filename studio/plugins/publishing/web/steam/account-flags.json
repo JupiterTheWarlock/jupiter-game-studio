@@ -68,5 +68,10 @@
     "owned": "KÜTÜPHANEDE",
     "wishlist": "İSTEK LİSTESİNDE",
     "ranking": "Çok Satanlar"
+  },
+  "italian": {
+    "owned": "NELLA LIBRERIA",
+    "wishlist": "IN LISTA DEI DESIDERI",
+    "ranking": "Più venduti"
   }
 }
